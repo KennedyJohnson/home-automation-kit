@@ -2,6 +2,10 @@
 
 This is a generalized copy of my own home setup, split into pieces you can set up on your own. Basically I wanted my lights, thermostat, lock, TV, phone and PC to work together without a cloud account or a subscription, so I built it around a small Raspberry Pi and wrote the rest as I needed it. Everything here runs on your own network.
 
+Here's a quick video of what it looks like running (the dashboard, phone, TV and PC app all use demo data):
+
+https://github.com/user-attachments/assets/0eea2352-f549-412e-aa2e-8eaeaa97480e
+
 Each folder is one piece. Most of them work on their own, but a few depend on the Pi hub.
 
 | Folder | What it does | Needs the Pi hub? |
