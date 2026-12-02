@@ -13,7 +13,6 @@ Each folder is one piece. Most of them work on their own, but a few depend on th
 | [lg-tv](lg-tv) | A custom home screen for LG webOS TVs and a TV remote page for your phone | The launcher works alone, the remote needs the hub |
 | [phone-link](phone-link) | iPhone texts, notifications, calls and music on a Linux or Windows PC, through the Pi over Bluetooth | Runs on the same Pi |
 | [desktop-app](desktop-app) | The tray app for the PC side of phone-link, for Windows and Linux | Yes |
-| [desktop-tweaks](desktop-tweaks) | KDE Plasma fixes and small helpers (TV display switching, Night Light fix, clipboard paste, wallpaper from the dashboard) | Some of them |
 | [privacy](privacy) | Pi-hole for network-wide ad and tracker blocking, and a local LLM so private stuff stays on your machine | No |
 
 ## What I used
