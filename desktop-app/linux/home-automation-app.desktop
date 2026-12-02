@@ -1,0 +1,11 @@
+[Desktop Entry]
+# Home Automation (tether-web through the Pi tunnel) as its own Brave instance, so its sound and mute button are
+# separate from your main browser. KDE matches the window by StartupWMClass, so keep the file name below when you
+# install it: cp home-automation-app.desktop ~/.local/share/applications/brave-127.0.0.1__-Default.desktop
+Type=Application
+Name=Home Automation
+Comment=Messages, notifications, TV, home controls and music via the Pi
+Exec=sh -c 'exec brave-browser --user-data-dir="$HOME/.local/share/home-automation-brave" --no-first-run --no-default-browser-check --app=http://127.0.0.1:5135/'
+Icon=home-automation
+StartupWMClass=brave-127.0.0.1__-Default
+Categories=Network;

@@ -1,0 +1,39 @@
+name: dead-man switch
+
+# The Pi posts a heartbeat to a private ntfy topic every 10 minutes while all of its loops are alive.
+# Every hour this job checks for one. If the Pi went quiet 45-150 minutes ago it sends an
+# urgent alert to the normal alerts topic (a couple of alerts per outage, not one every run).
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly (off the top of the hour, when GitHub is busiest)
+  workflow_dispatch:
+
+permissions:
+  actions: write   # only to keep this schedule from being auto-disabled
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check heartbeat
+        env:
+          HB: ${{ secrets.NTFY_HEARTBEAT_TOPIC }}
+          ALERT: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          set -eu
+          recent=$(curl -fsS -m 20 "https://ntfy.sh/$HB/json?poll=1&since=45m" | grep -c '"event":"message"' || true)
+          older=$(curl -fsS -m 20 "https://ntfy.sh/$HB/json?poll=1&since=150m" | grep -c '"event":"message"' || true)
+          echo "heartbeats: last 45m=$recent, last 150m=$older"
+          if [ "$recent" -eq 0 ] && [ "$older" -gt 0 ]; then
+            curl -fsS -m 20 -H "Priority: urgent" -H "Title: Home automation offline" \
+              -d "No heartbeat from the Pi for 45+ minutes (power, network, or the service is stuck)." \
+              "https://ntfy.sh/$ALERT" >/dev/null
+            echo "alert sent"
+          fi
+      - name: Keep the schedule alive
+        # GitHub can disable scheduled workflows after 60 days without repo activity;
+        # re-enabling resets that timer.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deadman.yml/enable"

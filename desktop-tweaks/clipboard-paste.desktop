@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard menu (paste on click)
+Comment=Meta+V: clipboard history at the mouse; the clicked item is pasted (clipboard-paste.py)
+Exec=sh -c 'exec python3 "$HOME/home-automation-kit/desktop-tweaks/clipboard-paste.py"'
+Icon=klipper
+NoDisplay=true
+X-KDE-Shortcuts=Meta+V

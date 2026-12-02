@@ -1,0 +1,9 @@
+[Unit]
+Description=phonelink: group-text refile every 20 min
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=20min
+
+[Install]
+WantedBy=timers.target

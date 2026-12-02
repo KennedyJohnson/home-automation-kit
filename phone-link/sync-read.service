@@ -1,0 +1,6 @@
+[Unit]
+Description=phonelink: mark texts read on the PC once read on the iPhone
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -X utf8 %h/home-automation-kit/phone-link/sync_read.py --apply

@@ -1,0 +1,15 @@
+# SSH tunnel to the Pi for the phone tray and the Home Automation app window (on Windows, phone-tray.ps1 opens
+# this tunnel itself). 5135: tether-web, 5136: phone status, 8765: home automation dashboard.
+# Edit the last argument of ExecStart to your Pi's SSH login (key-based SSH, no password).
+# Install: cp pi-tunnel.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now pi-tunnel
+[Unit]
+Description=SSH tunnel to the Pi (phone link + home automation)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o ConnectTimeout=8 -L 5135:127.0.0.1:5135 -L 5136:127.0.0.1:5136 -L 8765:127.0.0.1:8765 pi@raspberrypi.local
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

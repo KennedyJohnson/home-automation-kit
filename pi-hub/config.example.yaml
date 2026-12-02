@@ -1,0 +1,123 @@
+# Home automation config. Copy to config.yaml and fill in your own devices.
+# No secrets go in here: tokens and passwords live in secrets.env on the Pi (see setup_secrets.sh).
+location:
+  name: Home
+  latitude: 40.0000      # your approximate location, used for sunset times and the weather
+  longitude: -90.0000
+  timezone: America/New_York
+
+# Device registry. The name is what schedules, the API and Siri Shortcuts use.
+# type: kasa | tuya | smartrent_lock | smartrent_thermostat | smartrent_leak
+# Give every device a reserved (static) IP in your router so it never moves.
+devices:
+  porch_lights:
+    type: kasa
+    host: 192.168.1.50
+    mac: "aa:bb:cc:dd:ee:01"   # optional: used to find the plug again if its IP changes
+    room: outside
+    note: Kasa smart plug
+  bedroom_lamp:
+    type: kasa
+    host: 192.168.1.51
+    mac: "aa:bb:cc:dd:ee:02"
+    room: bedroom
+    note: Kasa color bulb, manual control only
+    optional: true   # e.g. a lamp with a pull cord: when it has no power, failures are not errors
+  # Tuya / Smart Life plugs: local control. Local keys go in tuya_devices.json (gitignored, Pi only).
+  desk_lamp:
+    type: tuya
+    host: 192.168.1.52
+    tuya_id: your-tuya-device-id
+    room: office
+  fan:
+    type: tuya
+    host: 192.168.1.53
+    tuya_id: your-tuya-device-id
+    note: manual only, turned off when you leave
+  # SmartRent (common in apartments). Delete these if you don't have it.
+  front_door:
+    type: smartrent_lock
+    smartrent_name: ""        # part of the lock's name in SmartRent; empty = the only lock
+  thermostat:
+    type: smartrent_thermostat
+    smartrent_name: ""
+  leak_sensor:
+    type: smartrent_leak      # every SmartRent leak sensor on the account, shown as one status
+
+groups:
+  evening_lights: [porch_lights, desk_lamp]
+  bedroom_lights: [bedroom_lamp]
+  fans: [fan]
+  everything: [porch_lights, bedroom_lamp, desk_lamp, fan]
+  all_lights: [porch_lights, bedroom_lamp, desk_lamp]   # the dashboard's "All off" button
+
+schedules:
+  - name: evening_lights_on
+    group: evening_lights
+    action: "on"
+    at: sunset          # or HH:MM
+    offset_minutes: -10 # negative = before sunset
+  - name: evening_lights_off
+    group: evening_lights
+    action: "off"
+    at: "23:00"
+
+presence:
+  # Away/home is detected by the Pi watching for your phone on Wi-Fi (below).
+  # Shortcuts can also force it with POST /presence/away and /presence/home.
+  away_delay_minutes: 10        # ignore flapping: act only if still away after this
+  away_actions:
+    lock: [front_door]
+    lights_off: [evening_lights, bedroom_lights, fans]
+    tv_off: true                # turn the LG TV off (tv: below) if it is on
+    thermostat:
+      name: thermostat
+      heat: 62   # heat setpoint while away (re-applied every 10 min so the thermostat's own schedule can't undo it)
+      cool: 80   # cool setpoint while away
+  home_actions:
+    restore_thermostat: true    # back to thermostat_schedule if filled in, else to what it was when you left
+  # Your thermostat's own routine, so the Pi restores the right setting when you get home. Heat must be below cool.
+  thermostat_schedule:
+    - {days: weekdays, at: "06:00", heat: 68, cool: 74}
+    - {days: weekdays, at: "22:00", heat: 66, cool: 74}
+    - {days: weekends, at: "08:00", heat: 68, cool: 74}
+    - {days: weekends, at: "22:30", heat: 66, cool: 74}
+  wifi:
+    enabled: true
+    phone_mac:                       # your phone's Wi-Fi MAC on each network (iPhone: Private Wi-Fi Address set to Fixed)
+      - "aa:bb:cc:dd:ee:10"
+    phone_ip: 192.168.1.20           # reserve this in the router
+    phone_bt: ""                     # optional: phone Bluetooth address if it's paired to the Pi (phone-link). Connected = home.
+    away_after_minutes: 12           # iPhones sleep their Wi-Fi, so wait this long before calling it away
+    check_seconds: 60
+    min_misses: 3                    # consecutive failed checks needed (plus the time above)
+    gateway: 192.168.1.1             # if the router doesn't answer, the Pi's own network is down: don't count as away
+  # While home at night: lock the door once it has been unlocked this long.
+  night_lock: {name: front_door, start: "23:00", end: "06:00", after_minutes: 10}
+  # Arriving only sends a notification. Leave this off unless you really want the door to unlock itself.
+  auto_unlock: false
+
+notify:
+  ntfy_topic: ""    # leave empty and set NTFY_TOPIC in secrets.env: the topic name works like a password
+
+# LG webOS TV for the /remote page and away mode. Pair once with lgtv_pair.py. mac is for Wake-on-LAN.
+tv:
+  host: 192.168.1.60
+  mac: "aa:bb:cc:dd:ee:20"
+  hide_apps: []      # app IDs to leave out of the remote's app list, e.g. [netflix, hulu]
+
+api:
+  host: 0.0.0.0
+  port: 8765
+  # Optional: your Pi's `tailscale serve` address, e.g. https://my-pi.your-tailnet.ts.net:8443
+  # Shows an "Open over Tailscale" link on the dashboard and remote when opened on home Wi-Fi.
+  tailscale_url: ""
+
+# Dashboard and wall frame (http://<pi>:8765/frame). Private calendar links go in secrets.env as
+# FRAME_ICS_URLS (space-separated iCal links), never here.
+frame:
+  photos_dir: ~/Pictures/frame
+  # Screen on only in these hours AND while you're home. weekend_start: Sat/Sun mornings, weekend_end: Fri/Sat nights.
+  screen: {start: "08:00", weekend_start: "09:00", end: "22:00", weekend_end: "23:00"}
+  public_ics:
+    - https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics

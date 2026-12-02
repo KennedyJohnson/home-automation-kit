@@ -1,0 +1,13 @@
+[Unit]
+# Never give up restarting (a Bluetooth hiccup can crash it several times in a row).
+StartLimitIntervalSec=0
+Description=phoneinfo: iPhone now playing (AMS) + battery on 127.0.0.1:5136
+After=tetherd.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/home-automation-kit/phone-link/phoneinfo.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

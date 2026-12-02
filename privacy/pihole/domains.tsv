@@ -1,0 +1,18 @@
+type	domain	group	comment
+allow-exact	bff-ext.clients.peacocktv.com	Default	Allow peacock streaming
+allow-exact	imageservice.disco.peacocktv.com	Default	Allow peacock streaming
+allow-exact	mytv.clients.peacocktv.com	Default	Allow peacock streaming
+allow-exact	play.ovp.peacocktv.com	Default	Allow peacock streaming
+allow-exact	cdn.branch.io	Default	App deep links in emails/texts
+allow-exact	api3.siftscience.com	Default	Fraud check used by checkout/login
+allow-exact	cdn.cookielaw.org	Default	Cookie consent banner, sites break without it
+allow-exact	us.nextlgsdp.com	Default	LG TV store/login/time, Developer Mode sign-in
+allow-regex	g[^.]+-vod-us-cmaf-prd-mc\.cdn\.peacocktv\.com	Default	Allow Peacock streaming
+deny-exact	business.facebook.com	Default	facebook pixel tracking block
+deny-exact	graph.facebook.com	Default	facebook pixel tracking block
+deny-regex	diproton-ads-[^\.]*\.hulu\.com\.akadns\.net	Default	
+deny-regex	g[^.]+-vod-us-cmaf-prd-[^.]+\.cdn\.peacocktv\.com	Default	Peacock
+deny-regex	mt\.ssai\.peacocktv\.com	Default	Peacock ads
+deny-regex	.*	iot-offline	iot-offline: block every lookup
+allow-exact	pool.ntp.org	iot-offline	iot-offline: NTP only, stops the Kasa retry storm
+allow-exact	time.nist.gov	iot-offline	iot-offline: NTP only, stops the Kasa retry storm

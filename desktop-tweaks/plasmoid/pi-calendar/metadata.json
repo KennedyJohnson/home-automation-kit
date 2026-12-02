@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "org.homeautomationkit.picalendar",
+        "Name": "Pi Calendar",
+        "Description": "Upcoming events from the home-automation Pi's calendars, with location and notes (via pi-calendar.py)",
+        "Icon": "view-calendar",
+        "Authors": [{ "Name": "home-automation-kit" }],
+        "Category": "Date and Time",
+        "Version": "1.0",
+        "License": "MIT"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

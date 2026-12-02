@@ -1,0 +1,6 @@
+[Unit]
+Description=phonelink: push a reminder when the iPhone notification link is stuck
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/home-automation-kit/phone-link/le-watchdog.sh

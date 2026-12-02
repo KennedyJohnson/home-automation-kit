@@ -1,0 +1,13 @@
+[Unit]
+Description=phonelink: keep tetherd's unused Wi-Fi peer port (5134) off the network
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/phonelink.nft
+ExecStop=/usr/sbin/nft delete table inet phonelink
+
+[Install]
+WantedBy=multi-user.target

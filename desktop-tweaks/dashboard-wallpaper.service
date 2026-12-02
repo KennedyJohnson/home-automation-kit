@@ -1,0 +1,7 @@
+[Unit]
+Description=KDE wallpaper from the home-automation dashboard photo
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/home-automation-kit/desktop-tweaks/dashboard-wallpaper.sh

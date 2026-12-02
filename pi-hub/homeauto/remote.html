@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TV Remote">
+<meta name="theme-color" content="#0b1a3a">
+<title>TV Remote</title>
+<style>
+  :root { --bg: #0b1a3a; --card: #12285a; --btn: #1b3670; --btn-hi: #26478c; --text: #fff; --muted: #9fb3dd; --accent: #4cc3ff; --on: #36d67a; --off: #ff5a5a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.3 -apple-system, "Segoe UI", system-ui, sans-serif; user-select: none; touch-action: manipulation; }
+  .wrap { max-width: 420px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  .card { background: var(--card); border-radius: 22px; padding: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .name { font-weight: 700; font-size: 18px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
+  .dot.on { background: var(--on); }
+  .app { margin-left: auto; color: var(--muted); font-size: 14px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .power { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--accent); color: #062040; display: grid; place-items: center; cursor: pointer; }
+  .power.off { background: var(--btn); color: var(--muted); }
+  .power svg { width: 26px; height: 26px; }
+  .vol { display: flex; align-items: baseline; gap: 8px; margin: 22px 0 6px; }
+  .vol b { font-size: 60px; font-weight: 800; line-height: 1; text-shadow: 0 0 18px rgba(76,195,255,.6); }
+  .vol span { color: var(--accent); font-weight: 700; }
+  .mute { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; background: var(--btn); border: 0; color: var(--text); border-radius: 999px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  .switch { width: 36px; height: 20px; border-radius: 999px; background: #0b1a3a; position: relative; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .mute.on .switch { background: var(--accent); }
+  .mute.on .switch::after { transform: translateX(16px); }
+  .slider { display: flex; align-items: center; gap: 12px; }
+  .round { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--btn); color: var(--text); font-size: 24px; cursor: pointer; flex: none; }
+  input[type=range] { flex: 1; accent-color: var(--accent); height: 30px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 10px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pad button, .chips button { border: 0; background: var(--btn); color: var(--text); border-radius: 14px; font: inherit; cursor: pointer; }
+  .pad button { height: 58px; font-size: 22px; }
+  .pad .ok { background: var(--accent); color: #062040; font-weight: 800; font-size: 18px; }
+  .pad .small { font-size: 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { padding: 10px 12px; font-size: 14px; }
+  .chips button.cur { background: var(--accent); color: #062040; font-weight: 700; }
+  button:active { filter: brightness(1.3); }
+  .foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; color: var(--muted); }
+  .foot .ip { color: #ffb44c; }
+  .msg { min-height: 18px; margin-left: auto; color: #ffd27a; }
+  #login { display: none; }
+  #login input { width: 100%; padding: 12px; border-radius: 12px; border: 0; margin: 10px 0; font: inherit; }
+  #login button { padding: 12px 18px; border-radius: 12px; border: 0; background: var(--accent); font: inherit; font-weight: 700; }
+  .offline .live { opacity: .35; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="login">
+    <div class="name">TV Remote</div>
+    <p>API token (API_TOKEN from the Pi's secrets.env):</p>
+    <input id="tok" type="password" autocomplete="off">
+    <button id="save">Save</button>
+    <p id="loginmsg" class="msg"></p>
+  </div>
+  <div class="card offline" id="remote" hidden>
+    <div class="top">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/></svg>
+      <span class="name">LG TV</span><span class="dot" id="dot"></span>
+      <span class="app" id="app">Off</span>
+      <button class="power off" id="power" aria-label="Power"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+    </div>
+    <div class="live">
+      <div class="vol"><b id="vol">--</b><span>VOL</span>
+        <button class="mute" id="mute">&#128264; Mute <span class="switch"></span></button>
+      </div>
+      <div class="slider">
+        <button class="round" data-act="volume_down" aria-label="Volume down">&minus;</button>
+        <input type="range" id="slider" min="0" max="100" value="0" aria-label="Volume">
+        <button class="round" data-act="volume_up" aria-label="Volume up">+</button>
+      </div>
+      <h2>Navigate</h2>
+      <div class="pad">
+        <button class="small" data-btn="BACK">Back</button><button data-btn="UP" aria-label="Up">&#9650;</button><button class="small" data-btn="HOME">LG Home</button>
+        <button data-btn="LEFT" aria-label="Left">&#9664;</button><button class="ok" data-btn="ENTER">OK</button><button data-btn="RIGHT" aria-label="Right">&#9654;</button>
+        <button class="small" data-launch="works.partridge.webos-launcher">Launcher</button><button data-btn="DOWN" aria-label="Down">&#9660;</button><button class="small" data-btn="MENU">Settings</button>
+      </div>
+      <h2>Source</h2><div class="chips" id="inputs"></div>
+      <h2>Apps</h2><div class="chips" id="apps"></div>
+    </div>
+    <div class="foot"><span class="dot" id="dot2"></span><span id="live">Offline</span> &middot; <span class="ip">{{TV_HOST}}</span><span class="msg" id="msg"></span></div>
+  </div>
+</div>
+<script>
+  // Filled in by the Pi from api.tailscale_url in config.yaml. Empty = no "Open over Tailscale" link.
+  var TS_URL = "{{TAILSCALE_URL}}";
+  if (TS_URL.indexOf("{{") === 0) TS_URL = "";
+(function () {
+  var KEY = "remote_token", token = null, st = {on: false}, dragging = false, volTimer = 0, pollTimer = 0;
+  function $(id) { return document.getElementById(id); }
+  function load() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function store(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} }
+  function clean(t) { return (t || "").replace(/^\s*Bearer\s+/i, "").replace(/[^\x21-\x7e]/g, ""); }
+  function msg(t) { $("msg").textContent = t || ""; if (t) setTimeout(function () { if ($("msg").textContent === t) $("msg").textContent = ""; }, 3000); }
+
+  function api(method, path, body) {
+    var opts = {method: method, headers: {Authorization: "Bearer " + token}, cache: "no-store"};
+    if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401 || r.status === 403) { showLogin("That token was refused."); throw new Error("auth"); }
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; });
+    });
+  }
+
+  function showLogin(text) { store(null); token = null; $("remote").hidden = true; $("login").style.display = "block"; $("loginmsg").textContent = text || ""; }
+  $("save").onclick = function () { token = clean($("tok").value); if (!token) return; store(token); start(); };
+
+  function chips(el, items, cur, label) {
+    el.innerHTML = "";
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.textContent = it[label]; if (it.id === cur) b.className = "cur";
+      b.onclick = function () { send("launch", {id: it.id}); };
+      el.appendChild(b);
+    });
+  }
+
+  function render() {
+    var on = !!st.on;
+    $("remote").className = "card" + (on ? "" : " offline");
+    $("dot").className = $("dot2").className = "dot" + (on ? " on" : "");
+    $("live").textContent = on ? "Live" : "Off";
+    $("power").className = "power" + (on ? "" : " off");
+    $("app").textContent = on ? appName(st.app) : "Off";
+    if (!on) return;
+    $("vol").textContent = st.volume == null ? "--" : st.volume;
+    if (!dragging && st.volume != null) $("slider").value = st.volume;
+    $("mute").className = "mute" + (st.muted ? " on" : "");
+    chips($("inputs"), st.inputs || [], st.app, "label");
+    chips($("apps"), st.apps || [], st.app, "title");
+  }
+  function appName(id) {
+    var all = (st.apps || []).map(function (a) { return [a.id, a.title]; }).concat((st.inputs || []).map(function (i) { return [i.id, i.label]; }));
+    for (var i = 0; i < all.length; i++) if (all[i][0] === id) return all[i][1];
+    return id || "On";
+  }
+
+  function poll() {
+    clearTimeout(pollTimer);
+    api("GET", "/tv").then(function (j) { st = j; render(); }, function (e) { if (e.message !== "auth") msg("Can't reach the Pi"); })
+      .then(function () { if (!document.hidden && token) pollTimer = setTimeout(poll, 3000); });
+  }
+  function send(action, body) {
+    return api("POST", "/tv/" + action, body).then(function () { setTimeout(poll, 400); }, function (e) { if (e.message !== "auth") msg(String(e.message)); });
+  }
+
+  $("power").onclick = function () {
+    if (st.on) { send("power_off"); msg("Turning off"); }
+    else { send("power_on"); msg("Waking the TV…"); setTimeout(poll, 4000); }
+  };
+  $("mute").onclick = function () { st.muted = !st.muted; render(); send("mute", {on: st.muted}); };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-act]"), function (b) { b.onclick = function () { send(b.getAttribute("data-act")); }; });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-btn]"), function (b) { b.onclick = function () { send("button", {name: b.getAttribute("data-btn")}); }; });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-launch]"), function (b) { b.onclick = function () { send("launch", {id: b.getAttribute("data-launch")}); }; });
+  // Slider: show the number while dragging, send the level once it settles.
+  $("slider").oninput = function () {
+    dragging = true; $("vol").textContent = this.value; var v = +this.value;
+    clearTimeout(volTimer); volTimer = setTimeout(function () { send("volume", {level: v}).then(function () { dragging = false; }); }, 250);
+  };
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && token) poll(); });
+  // PC: arrow keys, Enter, Backspace work as the D-pad when the remote window has focus.
+  var KEYS = {ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Enter: "ENTER", Backspace: "BACK"};
+  document.addEventListener("keydown", function (e) {
+    if (!token || e.target.tagName === "INPUT" && e.target.type !== "range") return;
+    if (KEYS[e.key]) { e.preventDefault(); send("button", {name: KEYS[e.key]}); }
+  });
+
+  function start() {
+    $("login").style.display = "none"; $("remote").hidden = false; render(); poll();
+    // On the home Wi-Fi address, hand the token to the Tailscale address (works away from home) so it never has to be typed.
+    if (TS_URL && /^(192\.168|10)\.|^172\.(1[6-9]|2\d|3[01])\./.test(location.hostname) && !$("tslink")) {
+      var a = document.createElement("a");
+      a.id = "tslink"; a.className = "ip"; a.textContent = "Open over Tailscale";
+      a.href = TS_URL + "/remote#token=" + encodeURIComponent(token);
+      $("msg").parentNode.insertBefore(a, $("msg"));
+    }
+  }
+  var m = /token=([^&]+)/.exec(location.hash);
+  if (m) { store(clean(decodeURIComponent(m[1]))); history.replaceState(null, "", location.pathname); }
+  // Same address as the dashboard? Its saved token works here too, so it is never typed twice.
+  token = clean(load()) || clean((function () { try { return localStorage.getItem("frame_token"); } catch (e) { return null; } })());
+  if (token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[Unit]
+# Never give up restarting (a Bluetooth hiccup can crash it several times in a row).
+StartLimitIntervalSec=0
+Description=tether-web (browser UI for tetherd), loopback only; the PC reaches it through the Phone tray SSH tunnel
+Documentation=https://github.com/napisani/tether-web
+After=tetherd.service
+Wants=tetherd.service
+
+[Service]
+# Loopback listener: no Basic auth needed, and nothing on the LAN can reach it. The PC uses pc/phone-tray.ps1 (SSH -L).
+Environment=TETHER_WEB_LISTEN=127.0.0.1:5135
+# phonelink patch: /phoneinfo/* -> phoneinfo.py (Music tab, contact photos)
+Environment=TETHER_WEB_PHONEINFO_URL=http://127.0.0.1:5136
+ExecStart=/usr/local/bin/tether-web
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

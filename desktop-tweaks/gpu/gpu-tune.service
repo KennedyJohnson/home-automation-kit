@@ -1,0 +1,14 @@
+# Applies gpu-tune.py at boot. Install (from this folder, in a real terminal since it needs sudo):
+#   sudo install -m755 gpu-tune.py /usr/local/sbin/gpu-tune.py
+#   sudo cp gpu-tune.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now gpu-tune
+# Remove: sudo systemctl disable --now gpu-tune && sudo /usr/local/sbin/gpu-tune.py reset
+[Unit]
+Description=RTX 3070 mild tune (power limit + memory offset)
+After=systemd-modules-load.service nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/gpu-tune.py
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=Alert: home-automation auto-deploy failed
+
+[Service]
+Type=oneshot
+User=pi
+EnvironmentFile=-/home/pi/home-automation/secrets.env
+ExecStart=/usr/bin/curl -fsS -m 15 -H "Title: Pi auto-deploy failed" -d "The latest pi-hub/ push did not deploy. See: journalctl -u autodeploy" https://ntfy.sh/${NTFY_TOPIC}

@@ -1,0 +1,13 @@
+#!/usr/sbin/nft -f
+# /etc/phonelink.nft (installed by setup.sh, loaded by phonelink-firewall.service).
+# tetherd always listens on *:5134 for Wi-Fi peers, which this setup does not use (Bluetooth only): drop it unless
+# it comes from the Pi itself. Own table, so Tailscale's and Pi-hole's rules are untouched. The first two lines make
+# reloading idempotent.
+table inet phonelink
+delete table inet phonelink
+table inet phonelink {
+  chain input {
+    type filter hook input priority 0; policy accept;
+    iif != "lo" tcp dport 5134 drop
+  }
+}

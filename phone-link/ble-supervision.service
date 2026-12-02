@@ -1,0 +1,12 @@
+[Unit]
+Description=phonelink: BLE supervision timeout 6 s (Pi default 420 ms drops the iPhone link on short radio gaps)
+After=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# New LE connections use this value (units of 10 ms; Apple recommends 2 to 6 s). hci0 can appear a few seconds after boot.
+ExecStart=/bin/sh -c 'for i in $(seq 1 30); do [ -w /sys/kernel/debug/bluetooth/hci0/supervision_timeout ] && break; sleep 2; done; echo 600 > /sys/kernel/debug/bluetooth/hci0/supervision_timeout'
+
+[Install]
+WantedBy=multi-user.target

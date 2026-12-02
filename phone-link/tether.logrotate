@@ -1,0 +1,12 @@
+# /etc/logrotate.d/tether (installed by setup.sh): tetherd writes its own log and never rotates it.
+# Change /home/pi and "su pi pi" if your Pi user is not "pi".
+/home/pi/.local/state/tether/tetherd.log {
+    size 1M
+    rotate 2
+    compress
+    missingok
+    notifempty
+    copytruncate
+    su pi pi
+}
+

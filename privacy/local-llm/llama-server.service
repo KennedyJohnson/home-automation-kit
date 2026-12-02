@@ -1,0 +1,17 @@
+# Local models for OpenCode: llama.cpp router on http://127.0.0.1:8081/v1, models from llama-models.ini.
+# Change b11972 below to the llama.cpp release you unpacked.
+# Loads a model on first request, one at a time, and unloads it after 10 idle minutes (no GPU/RAM use when idle).
+# Install: cp llama-server.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now llama-server
+[Unit]
+Description=llama.cpp model router (for OpenCode)
+After=default.target
+
+[Service]
+Environment=LD_LIBRARY_PATH=%h/.local/opt/llama.cpp/b11972/cudart-llama-b11972-bin-ubuntu-cuda-12.8-x64
+ExecStart=%h/.local/opt/llama.cpp/b11972/llama-b11972/llama-server --host 127.0.0.1 --port 8081 \
+  --models-preset %h/home-automation-kit/privacy/local-llm/llama-models.ini --models-max 1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

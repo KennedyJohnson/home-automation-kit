@@ -1,0 +1,17 @@
+[Unit]
+# Never give up restarting (a Bluetooth hiccup can crash it several times in a row).
+StartLimitIntervalSec=0
+Description=Tether daemon (iPhone messages, notifications, calls over Bluetooth)
+Documentation=https://github.com/zackb/tether
+After=dbus.socket
+
+[Service]
+ExecStartPre=-/usr/bin/pkill -f ^tetherd
+ExecStart=/usr/local/bin/tetherd
+Restart=always
+RestartSec=10
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=default.target

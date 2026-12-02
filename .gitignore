@@ -1,0 +1,24 @@
+# Your own settings and secrets: never commit these
+pi-hub/config.yaml
+secrets.env
+tuya_devices.json
+tinytuya.json
+state.json
+*.keystore
+*.jks
+
+# Build output
+.venv/
+__pycache__/
+node_modules/
+dist/
+build/
+*.ipk
+*.apk
+*.log
+.DS_Store
+
+# LG launcher local config
+lg-tv/launcher/tv.env
+lg-tv/launcher/src/config/catalog.local.ts
+lg-tv/launcher/src/config/home.local.ts

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily dashboard wallpaper (the Pi gets the new photo just after midnight)
+
+[Timer]
+OnCalendar=*-*-* 01:30
+Persistent=true
+OnStartupSec=1min
+
+[Install]
+WantedBy=timers.target

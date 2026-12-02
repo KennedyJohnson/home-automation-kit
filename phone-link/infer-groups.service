@@ -1,0 +1,6 @@
+[Unit]
+Description=phonelink: move group texts filed as 1:1 into their groups
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -X utf8 %h/home-automation-kit/phone-link/infer_groups.py --auto

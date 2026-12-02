@@ -1,0 +1,25 @@
+[Unit]
+Description=Home automation (Kasa, Tuya, SmartRent)
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=home-automation-alert.service
+
+[Service]
+# Files the service writes (state.json, photos) are readable by the service user only
+UMask=0077
+User=pi
+WorkingDirectory=/home/pi/home-automation
+EnvironmentFile=-/home/pi/home-automation/secrets.env
+ExecStart=/home/pi/home-automation/.venv/bin/python main.py
+Restart=always
+RestartSec=10
+MemoryMax=150M
+LoadCredentialEncrypted=smartrent_password:/etc/credstore.encrypted/smartrent_password
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

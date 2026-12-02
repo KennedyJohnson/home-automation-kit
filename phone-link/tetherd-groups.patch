@@ -1,0 +1,316 @@
+diff --git a/src/core/include/tether/bluetooth/groups.hpp b/src/core/include/tether/bluetooth/groups.hpp
+index 99b29d5..ec37781 100644
+--- a/src/core/include/tether/bluetooth/groups.hpp
++++ b/src/core/include/tether/bluetooth/groups.hpp
+@@ -60,6 +60,12 @@ namespace tether::bluetooth {
+         void clear();
+ 
+         Correlation correlate(const std::string& body, int64_t now, GroupInfo& out) const;
++        // phonelink: also skips notifications from someone other than the text's sender.
++        Correlation correlate(const std::string& body,
++                              int64_t now,
++                              GroupInfo& out,
++                              const std::string& sender_name,
++                              const std::string& sender_address) const;
+ 
+         size_t size() const { return recent_.size(); }
+ 
+diff --git a/src/core/include/tether/bluetooth/messages.hpp b/src/core/include/tether/bluetooth/messages.hpp
+index 273da09..3b78933 100644
+--- a/src/core/include/tether/bluetooth/messages.hpp
++++ b/src/core/include/tether/bluetooth/messages.hpp
+@@ -80,8 +80,10 @@ namespace tether::bluetooth {
+     private:
+         void trim();
+         // Removes the placeholder written when the user sent `arrived` from here,
+-        // now that the phone has listed its own copy of it.
+-        void drop_local_echo(const Message& arrived);
++        // now that the phone has listed its own copy of it. phonelink: a group
++        // send comes back filed under its first recipient, so it takes the
++        // placeholder's group thread.
++        void drop_local_echo(Message& arrived);
+ 
+         // The key every message of `thread_key`'s peer is filed under
+         const std::string& canonical_key(const std::string& thread_key);
+diff --git a/src/core/src/bluetooth/connection.cpp b/src/core/src/bluetooth/connection.cpp
+index a669a81..cc94a64 100644
+--- a/src/core/src/bluetooth/connection.cpp
++++ b/src/core/src/bluetooth/connection.cpp
+@@ -1038,7 +1038,8 @@ namespace tether::bluetooth {
+                 if (g_group_replies_enabled) {
+                     GroupInfo info;
+                     std::lock_guard<std::mutex> group_lock(g_group_mutex);
+-                    if (g_correlator.correlate(message.body, now, info) == Correlation::Matched) {
++                    if (g_correlator.correlate(message.body, now, info, message.peer_name, message.peer_address) ==
++                        Correlation::Matched) {
+                         const std::string key = group_thread_key(info);
+                         if (!key.empty()) {
+ 
+@@ -1054,8 +1055,12 @@ namespace tether::bluetooth {
+                         }
+                     }
+                 }
+-                if (g_messages.add(message))
+-                    fresh.push_back(message);
++                if (g_messages.add(message)) {
++                    // phonelink: journal what the store kept (a group send's copy takes the group thread), so a
++                    // restart files it the same way.
++                    const Message* kept = g_messages.find(message.handle);
++                    fresh.push_back(kept ? *kept : message);
++                }
+                 else
+                     g_messages.set_read(message.handle, message.read);
+             }
+diff --git a/src/core/src/bluetooth/groups.cpp b/src/core/src/bluetooth/groups.cpp
+index 75d1c50..15ff57d 100644
+--- a/src/core/src/bluetooth/groups.cpp
++++ b/src/core/src/bluetooth/groups.cpp
+@@ -72,6 +72,55 @@ namespace tether::bluetooth {
+             return out;
+         }
+ 
++        std::string digits_of(const std::string& text) {
++            std::string out;
++            for (char c : text)
++                if (std::isdigit(static_cast<unsigned char>(c)))
++                    out += c;
++            return out.size() > 10 ? out.substr(out.size() - 10) : out;
++        }
++
++        std::string name_key(const std::string& text) {
++            std::string out;
++            for (char c : lower(text))
++                if (std::isalnum(static_cast<unsigned char>(c)))
++                    out += c;
++            return out;
++        }
++
++        std::string first_word(const std::string& text) {
++            const std::string t = lower(trim(text));
++            return t.substr(0, t.find(' '));
++        }
++
++        // phonelink: true only when the notification's sender is certainly not the text's sender. Numbers are compared
++        // by their last 10 digits and email addresses exactly; names count as the same person when one is a prefix of
++        // the other or the first names match (iOS may show a short name: "Bob" for "Bob Stone"). Anything that
++        // cannot be compared (a name against a number, a missing name) is not ruled out.
++        bool clearly_other_sender(const std::string& notified, const std::string& name, const std::string& address) {
++            if (notified.empty())
++                return false;
++            const bool notified_email = notified.find('@') != std::string::npos;
++            if (notified_email || address.find('@') != std::string::npos) {
++                if (!notified_email)
++                    return false;
++                const std::string other = address.find('@') != std::string::npos ? address : name;
++                return other.find('@') != std::string::npos && lower(trim(other)) != lower(trim(notified));
++            }
++            const std::string notified_digits = digits_of(notified);
++            if (notified_digits.size() >= 7) {
++                const std::string address_digits = digits_of(address);
++                return address_digits.size() >= 7 && address_digits != notified_digits;
++            }
++            if (name.empty() || digits_of(name).size() >= 7)
++                return false;
++            const std::string a = name_key(notified);
++            const std::string b = name_key(name);
++            if (a.empty() || b.empty() || a.rfind(b, 0) == 0 || b.rfind(a, 0) == 0)
++                return false;
++            return first_word(notified) != first_word(name);
++        }
++
+     } // namespace
+ 
+     bool parse_group_notification(const std::string& title, const std::string& subtitle, GroupInfo& out) {
+@@ -79,15 +128,36 @@ namespace tether::bluetooth {
+         if (clean_subtitle.empty())
+             return false;
+ 
++        std::string subject = clean_subtitle;
++        // phonelink: iOS writes an inline reply as "Replied to Alice – Group" (en/em dash or hyphen). The group is
++        // what follows the dash; "Replied to you" alone is a reply in a one-to-one conversation.
++        if (lower(subject).rfind("replied to ", 0) == 0) {
++            static const char* const dashes[] = {" \xe2\x80\x93 ", " \xe2\x80\x94 ", " - "};
++            size_t cut = std::string::npos;
++            size_t width = 0;
++            for (const char* dash : dashes) {
++                const size_t at = subject.find(dash);
++                if (at != std::string::npos && at < cut) {
++                    cut = at;
++                    width = std::char_traits<char>::length(dash);
++                }
++            }
++            if (cut == std::string::npos)
++                return false;
++            subject = trim(subject.substr(cut + width));
++            if (subject.empty())
++                return false;
++        }
++
+         out = GroupInfo{};
+         out.sender = trim(title);
+         out.is_group = true;
+ 
+         // "To you & Alice" marks an unnamed group. Anything else is a name.
+-        const std::string lowered = lower(clean_subtitle);
++        const std::string lowered = lower(subject);
+         if (lowered.rfind("to ", 0) == 0) {
+             out.named = false;
+-            out.participants = split_participants(clean_subtitle.substr(3));
++            out.participants = split_participants(subject.substr(3));
+             // "To Alice" with nobody else is a one-to-one conversation.
+             if (out.participants.empty())
+                 return false;
+@@ -95,7 +165,7 @@ namespace tether::bluetooth {
+         }
+ 
+         out.named = true;
+-        out.name = clean_subtitle;
++        out.name = subject;
+         return true;
+     }
+ 
+@@ -130,6 +200,14 @@ namespace tether::bluetooth {
+     void GroupCorrelator::clear() { recent_.clear(); }
+ 
+     Correlation GroupCorrelator::correlate(const std::string& body, int64_t now, GroupInfo& out) const {
++        return correlate(body, now, out, {}, {});
++    }
++
++    Correlation GroupCorrelator::correlate(const std::string& body,
++                                           int64_t now,
++                                           GroupInfo& out,
++                                           const std::string& sender_name,
++                                           const std::string& sender_address) const {
+         const MessageNotification* match = nullptr;
+         size_t matches = 0;
+ 
+@@ -142,6 +220,8 @@ namespace tether::bluetooth {
+             // matches the notification as a prefix rather than exactly.
+             if (body.rfind(candidate.body, 0) != 0)
+                 continue;
++            if (clearly_other_sender(candidate.sender, sender_name, sender_address))
++                continue;
+ 
+             ++matches;
+             match = &candidate;
+diff --git a/src/core/src/bluetooth/messages.cpp b/src/core/src/bluetooth/messages.cpp
+index 823bbf4..8b93453 100644
+--- a/src/core/src/bluetooth/messages.cpp
++++ b/src/core/src/bluetooth/messages.cpp
+@@ -99,19 +99,24 @@ namespace tether::bluetooth {
+     // Linear scan. Only a handful of local sends are ever waiting to be
+     // matched, and the prefix check rejects everything else before any string is
+     // compared. Index by thread if the store ever grows enough for this to show.
+-    void MessageStore::drop_local_echo(const Message& arrived) {
++    void MessageStore::drop_local_echo(Message& arrived) {
+         for (auto it = by_handle_.begin(); it != by_handle_.end(); ++it) {
+             const Message& existing = it->second;
+             if (!existing.outgoing || !is_local_handle(existing.handle))
+                 continue;
++            // phonelink: the phone lists a group send under one recipient's
++            // number, so a group placeholder matches a copy in any thread.
++            const bool group_send = existing.thread_key.rfind("group:", 0) == 0;
+             // The phone's copy is not byte-identical to what was typed. MAP
+             // listing reports the body with its line breaks flattened to
+             // spaces, so only the text itself can be compared.
+-            if (existing.thread_key != arrived.thread_key ||
++            if ((!group_send && existing.thread_key != arrived.thread_key) ||
+                 collapse_whitespace(existing.body) != collapse_whitespace(arrived.body))
+                 continue;
+             if (std::llabs(existing.timestamp - arrived.timestamp) > LOCAL_ECHO_WINDOW_SECONDS)
+                 continue;
++            if (group_send)
++                arrived.thread_key = existing.thread_key;
+             order_.erase(std::remove(order_.begin(), order_.end(), existing.handle), order_.end());
+             by_handle_.erase(it);
+             return;
+diff --git a/test/test_bmessage.cpp b/test/test_bmessage.cpp
+index e687512..87034a1 100644
+--- a/test/test_bmessage.cpp
++++ b/test/test_bmessage.cpp
+@@ -686,3 +686,26 @@ TEST(BMessage, MultiLineBodyKeepsItsLineBreaks) {
+         EXPECT_EQ(parsed.body, "first line\nsecond line");
+     }
+ }
++
++// phonelink: the phone lists a group send under its first recipient. The copy
++// must replace the local echo inside the group thread, not land in that
++// recipient's 1:1 conversation.
++TEST(MessageStore, GroupSendCopyStaysInTheGroup) {
++    MessageStore store;
++    ASSERT_TRUE(store.add(local_send("group:name:book-club", "see you there", 1000)));
++    ASSERT_TRUE(store.add(phone_copy("m10", "tel:+1222", "see you there", 1004)));
++
++    EXPECT_EQ(store.size(), 1u);
++    auto group = store.messages("group:name:book-club");
++    ASSERT_EQ(group.size(), 1u);
++    EXPECT_EQ(group[0].handle, "m10");
++    EXPECT_TRUE(store.messages("tel:+1222").empty());
++}
++
++// A 1:1 echo still only matches its own conversation.
++TEST(MessageStore, OneToOneEchoDoesNotMatchAnotherThread) {
++    MessageStore store;
++    ASSERT_TRUE(store.add(local_send("tel:+1111", "ok", 1000)));
++    ASSERT_TRUE(store.add(phone_copy("m11", "tel:+1222", "ok", 1002)));
++    EXPECT_EQ(store.size(), 2u);
++}
+diff --git a/test/test_groups.cpp b/test/test_groups.cpp
+index d73720a..2f67f98 100644
+--- a/test/test_groups.cpp
++++ b/test/test_groups.cpp
+@@ -291,3 +291,54 @@ TEST(Groups, CorruptRosterResolvesToNothing) {
+     EXPECT_TRUE(GroupRoster::deserialize("[]").empty());
+     EXPECT_TRUE(GroupRoster::deserialize("").empty());
+ }
++
++// --- phonelink -----------------------------------------------------------
++
++TEST(Groups, ReplySubtitleNamesTheGroupAfterTheDash) {
++    GroupInfo info;
++    ASSERT_TRUE(parse_group_notification("Bob", "Replied to Alice Moss \xe2\x80\x93 the book club", info));
++    EXPECT_TRUE(info.named);
++    EXPECT_EQ(group_thread_key(info), "group:name:the-book-club");
++    ASSERT_TRUE(parse_group_notification("Bob", "Replied to you - Hikers", info));
++    EXPECT_EQ(group_thread_key(info), "group:name:hikers");
++}
++
++TEST(Groups, BareReplySubtitleIsOneToOne) {
++    GroupInfo info;
++    EXPECT_FALSE(parse_group_notification("Bob", "Replied to you", info));
++    EXPECT_FALSE(parse_group_notification("Bob", "Replied to Bob Stone", info));
++}
++
++TEST(Groups, CorrelationSkipsAnotherSendersNotification) {
++    GroupCorrelator correlator;
++    correlator.observe(notification("Alice Moss", "the book club", "lol", 100));
++    GroupInfo info;
++    EXPECT_EQ(correlator.correlate("lol", 101, info, "Bob Stone", "+15555550100"), Correlation::NoMatch);
++    EXPECT_EQ(correlator.correlate("lol", 101, info, "Alice Moss", "+15555550101"), Correlation::Matched);
++    // Names that cannot be compared (a number against a name) do not rule a match out.
++    EXPECT_EQ(correlator.correlate("lol", 101, info, "", "+15555550101"), Correlation::Matched);
++}
++
++TEST(Groups, CorrelationComparesNumbersForUnknownSenders) {
++    GroupCorrelator correlator;
++    correlator.observe(notification("(555) 555-0100", "Hikers", "w", 100));
++    GroupInfo info;
++    EXPECT_EQ(correlator.correlate("w", 101, info, "+15555550100", "+15555550100"), Correlation::Matched);
++    EXPECT_EQ(correlator.correlate("w", 101, info, "+15555550199", "+15555550199"), Correlation::NoMatch);
++}
++
++TEST(Groups, CorrelationAcceptsShortNamesAndEmails) {
++    GroupCorrelator correlator;
++    correlator.observe(notification("Bob", "Book Club", "hey", 100));
++    correlator.observe(notification("sam@example.com", "Book Club", "yo", 100));
++    GroupInfo info;
++    // iOS short name against the full contact name
++    EXPECT_EQ(correlator.correlate("hey", 101, info, "Bob Stone", "+15555550100"), Correlation::Matched);
++    // same first name, different spelling of the rest
++    EXPECT_EQ(correlator.correlate("hey", 101, info, "bob s.", "+15555550100"), Correlation::Matched);
++    // a different person
++    EXPECT_EQ(correlator.correlate("hey", 101, info, "Alice Moss", "+15555550101"), Correlation::NoMatch);
++    // iMessage from an email address
++    EXPECT_EQ(correlator.correlate("yo", 101, info, "Sam", "sam@example.com"), Correlation::Matched);
++    EXPECT_EQ(correlator.correlate("yo", 101, info, "Kim", "kim@example.com"), Correlation::NoMatch);
++}

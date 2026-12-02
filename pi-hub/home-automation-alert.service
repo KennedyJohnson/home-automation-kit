@@ -1,0 +1,8 @@
+[Unit]
+Description=Alert: home-automation service failed
+
+[Service]
+Type=oneshot
+User=pi
+EnvironmentFile=-/home/pi/home-automation/secrets.env
+ExecStart=/usr/bin/curl -fsS -m 15 -H "Priority: urgent" -H "Title: Home automation down" -d "The home-automation service stopped and could not restart." https://ntfy.sh/${NTFY_TOPIC}

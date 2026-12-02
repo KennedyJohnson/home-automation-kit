@@ -1,0 +1,25 @@
+name: smoke test
+
+# Runs test_smoke.py (the same check deploy.sh runs on the Pi) on every push and pull request, so a broken
+# API or engine change is caught before a deploy. No secrets: every device is faked as offline.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"   # same as the Pi
+          cache: pip
+          cache-dependency-path: pi-hub/requirements.lock.txt
+      - run: pip install -q -r pi-hub/requirements.lock.txt
+      - run: python pi-hub/test_smoke.py
+      - run: python pi-hub/test_presence.py

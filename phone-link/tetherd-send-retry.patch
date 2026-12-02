@@ -1,0 +1,39 @@
+diff --git a/src/core/src/net.cpp b/src/core/src/net.cpp
+index 8758d15..f7f3c0d 100644
+--- a/src/core/src/net.cpp
++++ b/src/core/src/net.cpp
+@@ -1,3 +1,8 @@
++#include <chrono>
++#include <ctime>
++#include <cstdlib>
++#include <fstream>
++#include <thread>
+ #include "tether/net.hpp"
+ #include <tether/i18n.hpp>
+ 
+@@ -1377,7 +1382,24 @@ namespace tether {
+                             event["command"] = "bt_send_result";
+                             event["thread"] = thread;
+                             set_operation_id(event, operation_id);
+-                            event["success"] = bluetooth::send_message(thread, body, sent, err);
++                            // Retry failed sends for about 2.5 minutes: the phone often answers again within seconds
++                            // after a Bluetooth hiccup. Each attempt is logged (no message text) to ~/.cache/phonelink/send-log.txt.
++                            auto log_attempt = [&](int attempt, bool sent_ok, const std::string& why) {
++                                const char* home = std::getenv("HOME");
++                                if (!home) return;
++                                std::ofstream log(std::string(home) + "/.cache/phonelink/send-log.txt", std::ios::app);
++                                log << std::time(nullptr) << " thread=" << thread << " attempt=" << attempt
++                                    << (sent_ok ? " ok" : " failed: " + why) << "\n";
++                            };
++                            bool sent_ok = false;
++                            for (int attempt = 1; attempt <= 6; ++attempt) {
++                                sent_ok = bluetooth::send_message(thread, body, sent, err);
++                                log_attempt(attempt, sent_ok, err);
++                                if (sent_ok || body.empty() || attempt == 6)
++                                    break;
++                                std::this_thread::sleep_for(std::chrono::seconds(attempt * 10));
++                            }
++                            event["success"] = sent_ok;
+                             if (event["success"]) {
+                                 nlohmann::json message = bluetooth::to_json(sent);
+                                 message["command"] = "bt_message";

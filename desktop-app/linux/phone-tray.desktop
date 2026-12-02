@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Autostart: cp phone-tray.desktop ~/.config/autostart/   (assumes the repo is cloned to ~/home-automation-kit)
+Type=Application
+Name=Phone tray
+Comment=iPhone battery, now playing and notifications via the Pi
+Exec=sh -c 'exec python3 "$HOME/home-automation-kit/desktop-app/linux/phone-tray-linux.py"'
+Icon=phone
+X-GNOME-Autostart-enabled=true

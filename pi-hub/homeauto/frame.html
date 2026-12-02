@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Home frame</title>
+<style>
+/* Runs on the Skylight frame's Chromium 52 WebView: ES5 + flexbox only (no grid, no async, no ?.), static (not variable) fonts.
+   Landscape: photo left, panels right. Portrait (800x1280): photo on top, panels below.
+   Look: body.night (always on) swaps the "editorial paper" colour tokens to warm dark ink with gold. */
+@font-face { font-family:Oswald; font-weight:500; src:url(/fonts/Oswald-normal-500.woff2) format("woff2"); }
+@font-face { font-family:Oswald; font-weight:600; src:url(/fonts/Oswald-normal-600.woff2) format("woff2"); }
+@font-face { font-family:"Instrument Serif"; font-style:normal; src:url(/fonts/InstrumentSerif-normal-400.woff2) format("woff2"); }
+@font-face { font-family:"Instrument Serif"; font-style:italic; src:url(/fonts/InstrumentSerif-italic-400.woff2) format("woff2"); }
+@font-face { font-family:Inter; font-weight:400; src:url(/fonts/Inter-normal-400.woff2) format("woff2"); }
+@font-face { font-family:Inter; font-weight:500; src:url(/fonts/Inter-normal-500.woff2) format("woff2"); }
+@font-face { font-family:Inter; font-weight:600; src:url(/fonts/Inter-normal-600.woff2) format("woff2"); }
+@font-face { font-family:Inter; font-weight:700; src:url(/fonts/Inter-normal-700.woff2) format("woff2"); }
+:root { --bg:#f3f1ec; --ink:#111; --sub:#6f6a60; --mute:#8a857b; --line:#e2ded5; --rule:#111;
+  --card:#111; --cardink:#f3f1ec; --cardsub:#bdb8ad; --cardline:#111; --gold:#e9b949; --acc:#a87808; --day:#111;
+  --bad:#c0392b; --ok:#2e7d4f; }
+body.night { --bg:#121212; --ink:#ece7dc; --sub:#9b9484; --mute:#7d776b; --line:#2a2825; --rule:#2c2a26;
+  --card:#121212; --cardink:#ece7dc; --cardsub:#9b9484; --cardline:#e9b949; --acc:#e9b949; --day:#e9b949;
+  --bad:#f28b82; --ok:#81c995; }
+/* wall frame only (window.Kiosk): always a little darker than full brightness; more after 9pm until the screen turns off */
+#dim { position:fixed; top:0; left:0; right:0; bottom:0; background:#000; opacity:.2; pointer-events:none; z-index:9999; }
+#off { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:#000; z-index:10000; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+  font-family:Inter, Roboto, "Segoe UI", sans-serif; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+* { box-sizing:border-box; }
+.num { font-feature-settings:"tnum"; }
+#app { display:-webkit-flex; display:flex; height:100%; }
+#left { position:relative; -webkit-flex:0 0 34%; flex:0 0 34%; overflow:hidden; background:#000; margin:22px 0 22px 22px; border-radius:18px; }
+#right { -webkit-flex:1; flex:1; min-width:0; min-height:0; display:-webkit-flex; display:flex; -webkit-flex-direction:column; flex-direction:column; padding:20px 28px 14px; }
+@media (orientation: portrait) {
+  #app { -webkit-flex-direction:column; flex-direction:column; }
+  #left { -webkit-flex:0 0 36%; flex:0 0 36%; margin:18px 18px 0; }
+  #right { padding:14px 22px 10px; }
+}
+
+/* photo + steps overlay */
+.photo { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; opacity:0; -webkit-transition:opacity 1.5s; transition:opacity 1.5s; }
+.photo.show { opacity:1; }
+#nophoto { position:absolute; top:0; left:0; right:0; bottom:0; background:linear-gradient(160deg,#5d7a52,#2f4a3a 60%,#1c2a22); }
+.shade { position:absolute; left:0; right:0; bottom:0; height:420px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+#steps { position:absolute; left:20px; bottom:16px; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.5); display:none; }
+#steps b { font:600 48px Oswald, sans-serif; }
+#steps span { font-size:17px; margin-left:6px; }
+#steps .mi { font-style:normal; font-weight:600; }
+#steps svg { display:block; margin-top:4px; }
+#rem { position:absolute; left:20px; right:18px; bottom:132px; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.6); display:none; }
+#rem .label { color:rgba(255,255,255,.8); margin-bottom:4px; }
+#rem div.r { font-size:20px; font-weight:500; padding:3px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#rem div.r:before { content:""; display:inline-block; width:10px; height:10px; border:1.5px solid #fff; border-radius:50%; margin-right:8px; vertical-align:-1px; }
+#rem small { font-size:14px; opacity:.8; margin-left:6px; }
+#rem .more { font-size:14px; opacity:.8; margin-top:2px; }
+
+/* header: clock + now */
+#top { display:-webkit-flex; display:flex; -webkit-align-items:flex-end; align-items:flex-end; border-bottom:2px solid var(--rule); padding-bottom:12px; }
+#time { font:600 140px/0.9 Oswald, sans-serif; letter-spacing:-2px; }
+#time small { font:600 24px Inter, sans-serif; letter-spacing:.04em; vertical-align:top; margin-left:8px; position:relative; top:10px; color:var(--acc); }
+#date { margin-top:10px; white-space:nowrap; }
+#date b { font-weight:700; font-size:21px; letter-spacing:.14em; text-transform:uppercase; }
+#date i { font:400 31px "Instrument Serif", serif; color:var(--sub); margin-left:10px; }
+#now { margin-left:auto; text-align:right; padding-left:16px; min-width:0; }
+#nowtemp { font:600 80px/1 Oswald, sans-serif; white-space:nowrap; }
+#nowtemp .wxi { font-size:44px; margin-right:8px; vertical-align:8px; }
+#nowsub { font:italic 27px "Instrument Serif", serif; color:var(--sub); margin-top:6px; }
+
+/* section labels */
+#scroff { float:right; margin-top:-6px; padding:5px 12px; border:1.5px solid var(--line); border-radius:999px; font-size:13px; letter-spacing:.06em; color:var(--ink); }
+#homecol .label { margin-bottom:10px; }
+.label { font-size:15px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--mute); margin:0 0 6px; }
+
+/* hourly */
+#hourly { display:-webkit-flex; display:flex; padding:8px 0; border-bottom:1px solid var(--line); }
+.hr { -webkit-flex:1; flex:1; text-align:center; text-transform:uppercase; font-size:15px; font-weight:600; letter-spacing:.1em; color:var(--mute); }
+.hr .wxi { font-size:22px; letter-spacing:0; margin:0 4px 0 6px; vertical-align:2px; }
+.hr b { display:block; font:600 27px Oswald, sans-serif; letter-spacing:0; color:var(--ink); }
+.hr .pop { display:block; color:var(--acc); font-size:14px; letter-spacing:0; }
+
+/* next up */
+#next { display:none; background:var(--card); color:var(--cardink); border:1.5px solid var(--cardline); border-radius:16px; padding:10px 22px; margin:10px 0 2px; }
+#next .row { display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; }
+#next .txt { -webkit-flex:1; flex:1; min-width:0; }
+#next .k { font-size:15px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); }
+#next .t { font:400 46px/1.1 "Instrument Serif", serif; margin:3px 0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#next .w { font-size:20px; color:var(--cardsub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#next .cd { text-align:right; padding-left:16px; }
+#next .cd b { display:block; font:600 66px/1 Oswald, sans-serif; color:var(--cardink); }
+body.night #next .cd b { color:var(--gold); }
+#next .cd span { font-size:16px; color:var(--cardsub); }
+
+/* calendar + home columns (only these shrink: the old WebView otherwise squashes the other sections) */
+#right > * { -webkit-flex-shrink:0; flex-shrink:0; }
+#right > #cols { -webkit-flex:1 1 72px; flex:1 1 72px; min-height:72px; }
+#cols { display:-webkit-flex; display:flex; margin-top:12px; }
+#calcol { -webkit-flex:1.25; flex:1.25; min-width:0; display:-webkit-flex; display:flex; -webkit-flex-direction:column; flex-direction:column; margin-right:28px; }
+#homecol { -webkit-flex:1; flex:1; min-width:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+#homecol::-webkit-scrollbar { width:0; }
+#calwrap { -webkit-flex:1; flex:1; min-height:0; position:relative; overflow:hidden; }
+#calwrap:after { content:""; position:absolute; left:0; right:0; bottom:0; height:28px; pointer-events:none; background:linear-gradient(to top, #f3f1ec, rgba(243,241,236,0)); }
+body.night #calwrap:after { background:linear-gradient(to top, #121212, rgba(18,18,18,0)); }
+/* the agenda scrolls (touch or wheel) when there are more events than fit; the fade stays pinned at the bottom */
+#cal { position:absolute; top:0; left:0; right:0; bottom:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:24px; }
+#cal::-webkit-scrollbar { width:0; }
+.day { margin-bottom:6px; }
+.dayname { font:italic 31px "Instrument Serif", serif; color:var(--day); margin:2px 0 3px; }
+.dayname span { font:500 15px Inter, sans-serif; color:var(--mute); margin-left:10px; }
+.ev { display:-webkit-flex; display:flex; -webkit-align-items:flex-start; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); }
+.bar { -webkit-flex:0 0 4px; flex:0 0 4px; width:4px; border-radius:2px; -webkit-align-self:stretch; align-self:stretch; margin-right:12px; }
+.evn { -webkit-flex:1; flex:1; min-width:0; }
+.evn .t { font-size:23px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.evn .m { font-size:17px; color:var(--sub); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.info { color:var(--mute); font-size:15px; margin-left:6px; }
+.empty { font:italic 24px "Instrument Serif", serif; color:var(--sub); padding:6px 0; }
+
+/* home: hairline rows */
+.tile { display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; padding:10px 0; border-top:1px solid var(--line);
+  font-size:21px; font-weight:500; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tile .ic { font-size:20px; width:32px; -webkit-flex:0 0 32px; flex:0 0 32px; }
+.tile.on { color:var(--acc); }
+.tile.on:after { content:"ON"; margin-left:auto; font-size:12px; font-weight:700; letter-spacing:.12em; }
+.tile.wide.on:after { content:none; }
+.tile.bad { color:var(--bad); }
+.tile.busy { opacity:.45; }
+.dim { width:100%; margin:0 0 8px; accent-color:var(--acc); }
+.sw { display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; margin:0 0 10px; }
+.sw span { width:30px; height:30px; border-radius:50%; border:2px solid var(--line); }
+.sw span.cur { border-color:var(--acc); }
+.wide .nm { -webkit-flex:1; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.wide .nm small { display:block; margin:2px 0 0 !important; color:var(--mute); font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; margin-left:8px; }
+.pill { font-size:14px; font-weight:600; padding:6px 14px; border-radius:999px; border:1.5px solid var(--ink); color:var(--ink); margin-left:6px; }
+.pill.go { background:var(--ink); color:var(--bg); }
+.set { font:600 26px Oswald, sans-serif; min-width:58px; text-align:center; color:var(--ink); }
+.step { width:34px; height:34px; line-height:32px; text-align:center; font-size:24px; border-radius:999px; border:1.5px solid var(--line); color:var(--ink); margin-left:6px; }
+.step.dis { opacity:.3; }
+
+/* daily forecast */
+#fcsec { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+#fc { display:-webkit-flex; display:flex; }
+.fcd { -webkit-flex:1; flex:1; text-align:center; font-size:17px; color:var(--mute); }
+.fcd .wxi { display:block; font-size:26px; line-height:1.3; }
+.fcd b { font:600 26px Oswald, sans-serif; color:var(--ink); }
+.fcd .lo { color:var(--mute); margin-left:4px; }
+.fcd .pop { display:block; color:var(--acc); font-size:13px; height:14px; }
+
+#status { font-size:13px; color:var(--mute); margin-top:6px; }
+@media (orientation: portrait) {
+  #time { font-size:96px; }
+  #next { padding:10px 18px; }
+  #next .t { font-size:30px; }
+  #next .cd b { font-size:42px; }
+  #rem { left:auto; bottom:16px; max-width:52%; text-align:right; }  /* wide photo: reminders beside the steps, bottom right */
+}
+#login { position:fixed; top:0; left:0; right:0; bottom:0; background:var(--bg); padding:40px; display:none; }
+#login input { font-size:22px; width:70%; padding:10px; }
+#login button { font-size:22px; padding:10px 16px; }
+#loginmsg { color:var(--bad); min-height:1em; }
+#detail { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,.45); display:none; }
+#card { position:absolute; top:70px; left:5%; right:5%; max-width:700px; margin:0 auto; max-height:82%; overflow-y:auto;
+  background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:18px; padding:26px 30px; }
+#card h3 { margin:0 0 6px; font:400 38px/1.1 "Instrument Serif", serif; }
+#card .when { color:var(--acc); font-size:18px; font-weight:500; }
+#card .where { color:var(--sub); font-size:18px; margin-top:4px; }
+#card .desc { margin-top:14px; font-size:18px; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; color:var(--sub); }
+.wxgrid { display:-webkit-flex; display:flex; margin-top:14px; }
+.wxgrid .hr { -webkit-flex:0 0 16.66%; flex:0 0 16.66%; }
+.wxday { display:-webkit-flex; display:flex; -webkit-align-items:flex-start; align-items:flex-start; padding-top:12px; margin-top:12px; border-top:1px solid var(--line); font-size:17px; line-height:1.45; color:var(--sub); }
+.wxday .wxi { font-size:32px; margin-right:14px; line-height:1.1; }
+.wxday b { color:var(--ink); font-weight:600; font-size:18px; }
+.wxday .wind { color:var(--mute); font-size:14px; margin-left:8px; }
+.sday { display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; margin-top:10px; font-size:18px; color:var(--sub); }
+.sday .dn { width:110px; } .sday .bt { -webkit-flex:1; flex:1; height:12px; background:var(--line); border-radius:6px; margin:0 12px; overflow:hidden; }
+.sday .bt i { display:block; height:100%; background:var(--acc); border-radius:6px; } .sday b { width:70px; text-align:right; font:600 20px Oswald, sans-serif; color:var(--ink); } .sday .mi { width:64px; text-align:right; color:var(--mute); }
+#card .hint { margin-top:18px; font-size:14px; color:var(--mute); }
+/* system strip + status card */
+#pi { display:-webkit-flex; display:flex; -webkit-flex-wrap:wrap; flex-wrap:wrap; margin:10px 0 0; }
+.chip { font-size:13px; color:var(--mute); margin:0 14px 4px 0; white-space:nowrap; }
+.chip .ok { color:var(--ok); } .chip .warn { color:var(--acc); } .chip .bad { color:var(--bad); } .chip b { color:var(--ink); font-weight:500; }
+#status.tap { color:var(--sub); }
+.tile .err { font-size:13px; color:var(--bad); margin-left:8px; }
+.crow { display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); font-size:18px; }
+.crow span:first-child { min-width:0; } .crow .r { color:var(--sub); margin-left:12px; white-space:nowrap; }
+.crow .r.ok { color:var(--ok); } .crow .r.bad { color:var(--bad); }
+.chead { margin-top:20px; font-size:13px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--mute); }
+.cbtns .pill { display:inline-block; margin:6px 8px 0 0; }
+/* phones (the frame is far wider): scroll the page instead of fitting one screen */
+@media (max-width: 500px) {
+  html, body { height:auto; overflow:visible; }
+  #app { height:auto; }
+  #left { -webkit-flex:none; flex:none; height:350px; }
+  #right, #right > #cols { -webkit-flex:none; flex:none; }
+  #cols { -webkit-flex-direction:column; flex-direction:column; }
+  #calcol { margin:0 0 18px; }
+  #calwrap { -webkit-flex:none; flex:none; height:340px; }
+  #homecol { overflow:visible; }
+  #time { font-size:72px; }
+  #date b { font-size:16px; } #date i { font-size:24px; }
+  #nowtemp { font-size:48px; } #nowtemp .wxi { font-size:28px; vertical-align:4px; } #nowsub { font-size:19px; }
+  #rem { top:16px; bottom:auto; max-width:60%; }  /* steps stay bottom left */
+  #next .t { font-size:26px; } #next .cd b { font-size:36px; }
+}
+/* /dashboard?view=home: only the Home controls (PC tray app) */
+#tvrow .nm { min-width:64px; } #tvrow .step { font-size:17px; } #tvrow a.pill { text-decoration:none; }
+.homeonly #left, .homeonly #top, .homeonly #right > .sec, .homeonly #next, .homeonly #calcol,
+.homeonly #fcsec, .homeonly #scroff, .homeonly #dim { display:none; }
+html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto; }
+.homeonly #app { height:auto; padding:16px; }
+.homeonly #right, .homeonly #cols, .homeonly #homecol { -webkit-flex:none; flex:none; width:100%; overflow:visible; margin:0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <div id="nophoto"></div>
+    <img class="photo" id="p0" alt=""><img class="photo" id="p1" alt="">
+    <div class="shade"></div>
+    <div id="steps"><div><b id="stepn" class="num"></b><span id="stepu">steps today</span></div><svg id="stepg" width="168" height="44"></svg></div>
+    <div id="rem"></div>
+  </div>
+  <div id="right">
+    <div id="top">
+      <div id="clock"><div id="time" class="num"></div><div id="date"></div></div>
+      <div id="now"><div id="nowtemp" class="num"></div><div id="nowsub"></div></div>
+    </div>
+    <div class="sec"><div id="hourly"></div></div>
+    <div id="next"><div class="row"><div class="txt"><div class="k" id="nk"></div><div class="t" id="nt"></div><div class="w" id="nw"></div></div>
+      <div class="cd"><b id="nc" class="num"></b><span id="nu"></span></div></div></div>
+    <div id="cols">
+      <div id="calcol"><div class="label">Calendar</div><div id="calwrap"><div id="cal"></div></div></div>
+      <div id="homecol"><div class="label">Home<span id="scroff">🌙 Screen off</span></div><div id="dev"></div><div id="tvrow"></div><div id="pi"></div><div id="status"></div></div>
+    </div>
+    <div id="fcsec" class="sec"><div id="fc"></div></div>
+  </div>
+</div>
+<div id="login"><p>API token for this frame:</p><p id="loginmsg"></p><input id="tok" type="password"> <button id="save">Save</button></div>
+<div id="detail"><div id="card"></div></div>
+<div id="off"></div>
+<div id="dim"></div>
+<script>
+  // Filled in by the Pi from api.tailscale_url in config.yaml. Empty = no "Open over Tailscale" link.
+  var TS_URL = "{{TAILSCALE_URL}}";
+  if (TS_URL.indexOf("{{") === 0) TS_URL = "";
+(function () {
+  "use strict";
+  var HOME_ONLY = /[?&]view=home(&|$)/.test(location.search) || location.pathname === "/home";  // read before the token handling rewrites the URL
+  if (HOME_ONLY) document.title = "Home controls";  // set at once: the tray app finds its window by this title
+  var KEY = "frame_token", DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+      FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+      CAL_COLORS = ["#8ab4f8", "#81c995", "#f6aea9", "#fdd663", "#c58af9"],
+      TOGGLE = { kasa: 1, tuya: 1 },
+      HIDE = {};  // device names not shown on the frame
+  var token = null, photos = [], photoListAt = 0, photoIdx = -1, photoSlot = 0, lastOk = 0, events = [], dash = null, pageVersion = 0, skew = 0;
+  // The wall frame has no internet (no NTP), so its clock drifts. The Pi sends its time in /frame.json;
+  // skew is the Pi's clock minus the device's, and now() is the Pi-corrected time used everywhere.
+  function now() { return Date.now() + skew; }
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  // Token: from #token=... once (kiosk first launch), then localStorage. The fragment never reaches the server.
+  // Also on hashchange: the kiosk loading /frame#token=... over /frame is a same-document jump, not a reload.
+  // Pasted tokens can carry "Bearer " or invisible characters (from Notes/Messages) that make setRequestHeader throw.
+  function clean(t) { return (t || "").replace(/^\s*Bearer\s+/i, "").replace(/[^!-~]/g, ""); }
+  function hashToken() {
+    var m = /token=([^&]+)/.exec(location.hash);
+    if (!m) return false;
+    store(KEY, clean(decodeURIComponent(m[1])));
+    history.replaceState(null, "", location.pathname);
+    token = load(KEY) || clean(decodeURIComponent(m[1]));
+    return true;
+  }
+  hashToken();
+  token = token || clean(load(KEY));
+  window.addEventListener("hashchange", function () {
+    if (hashToken()) { $("login").style.display = "none"; start(); }
+  });
+
+  function req(method, url, type, cb, body) {
+    var x = new XMLHttpRequest();
+    x.open(method, url);
+    x.setRequestHeader("Authorization", "Bearer " + token);
+    if (body) x.setRequestHeader("Content-Type", "application/json");
+    if (type) x.responseType = type;
+    x.timeout = 20000;
+    x.onload = function () {
+      // Forget a rejected token so reloads stop resending it and renewing the 5-minute lockout.
+      if (x.status === 401) { store(KEY, null); showLogin(token ? "That token (" + token.length + " characters) was not accepted. API_TOKEN is 32 letters and numbers." : ""); return; }
+      if (x.status === 429) { showLogin("Too many wrong tokens. Wait 5 minutes, then try again."); return; }
+      if (x.status >= 200 && x.status < 300) cb(null, type ? x.response : JSON.parse(x.responseText));
+      else cb(new Error("HTTP " + x.status));
+    };
+    x.onerror = x.ontimeout = function () { cb(new Error("network")); };
+    x.send(body ? JSON.stringify(body) : null);
+  }
+
+  function showLogin(msg) { stopTimers(); $("loginmsg").textContent = msg || ""; $("login").style.display = "block"; }
+  $("save").onclick = function () {
+    token = clean($("tok").value);
+    if (!token) return;
+    store(KEY, token);
+    $("login").style.display = "none";
+    start();
+  };
+
+  // ---- time helpers
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function hm(d) { var h = d.getHours() % 12 || 12; return h + ":" + pad(d.getMinutes()); }
+  function ampm(d) { return hm(d) + (d.getHours() < 12 ? " am" : " pm"); }
+  function hourLabel(d) { var h = d.getHours(); return (h % 12 || 12) + (h < 12 ? "a" : "p"); }
+  // ISO with offset parses natively; date-only strings would be UTC, so build those as local dates.
+  function parse(s) {
+    if (s.length === 10) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+    return new Date(s);
+  }
+  function timeRange(ev) {
+    if (ev.all_day) return "All day";
+    var s = parse(ev.start), e = ev.end ? parse(ev.end) : null;
+    if (!e || e.toDateString() !== s.toDateString() || e - s <= 0) return ampm(s);
+    return ((s.getHours() < 12) === (e.getHours() < 12) ? hm(s) : ampm(s)) + " – " + ampm(e);
+  }
+
+  function tick() {
+    if (window.Kiosk && Kiosk.alive) Kiosk.alive();  // heartbeat: the kiosk app reloads the page if this stops
+    var d = new Date(now());
+    var h = d.getHours() + d.getMinutes() / 60;  // dim at night until the Pi turns the screen off; 8-9am fades from 60% (screen-on) to the daytime 20%
+    // only the wall frame (its kiosk app exposes window.Kiosk) dims; the PC app, phone and TV show full brightness
+    $("dim").style.opacity = !window.Kiosk ? 0 : h >= 21 ? .45 : h < 8 ? .6 : h < 9 ? .6 - .4 * (h - 8) : .2;
+    $("time").innerHTML = hm(d) + "<small>" + (d.getHours() < 12 ? "AM" : "PM") + "</small>";
+    $("date").innerHTML = "<b>" + FULL_DAYS[d.getDay()] + "</b><i>" + MONTHS[d.getMonth()] + " " + d.getDate() + "</i>";
+    document.body.classList.add("night");  // dark theme all the time
+    var stale = lastOk && now() - lastOk > 10 * 60000;
+    $("status").textContent = stale ? "Offline since " + ampm(new Date(lastOk)) + " · tap for details"
+      : lastOk ? "Updated " + ampm(new Date(lastOk)) + " · tap for details" : "";
+    $("status").className = lastOk ? "tap" : "";
+    renderNext();
+  }
+
+  // ---- weather
+  function wxIcon(s, day) {  // NWS text -> emoji (Unicode 9 or older: all in Android 7.1's emoji font)
+    s = (s || "").toLowerCase();
+    if (/thunder|t-storm/.test(s)) return "⛈️";
+    if (/snow|flurr|blizzard|sleet|ice|freezing/.test(s)) return "🌨️";
+    if (/rain|shower|drizzle/.test(s)) return "🌧️";
+    if (/fog|haze|smoke|mist/.test(s)) return "🌫️";
+    if (/wind|breez/.test(s) && !/sunny|clear|cloud/.test(s)) return "💨";
+    if (/mostly cloudy|overcast/.test(s)) return day ? "🌥️" : "☁️";
+    if (/cloudy/.test(s)) return /partly/.test(s) ? (day ? "⛅" : "☁️") : "☁️";
+    if (/partly sunny|mostly sunny|partly clear|mostly clear/.test(s)) return day ? "🌤️" : "🌙";
+    if (/sunny|clear|fair/.test(s)) return day ? "☀️" : "🌙";
+    return day ? "🌤️" : "🌙";
+  }
+  function shortWx(s) { return s.split(" then ")[0].replace("Chance ", "").replace("Slight ", "").replace("Partly", "Pt"); }
+  var daily = [], uv = null, aqi = null;
+  function hiLo() {  // today's high/low from the NWS day/night periods
+    var hi = null, lo = null;
+    for (var i = 0; i < daily.length && i < 3; i++) {
+      if (daily[i].day && hi === null) hi = daily[i].temp;
+      if (!daily[i].day && lo === null) lo = daily[i].temp;
+    }
+    return (hi !== null ? "H " + hi + "°" : "") + (lo !== null ? "  L " + lo + "°" : "");
+  }
+  // Steps from the iPhone shortcut (POST /steps): today's count and a 7-day line, today as the last point.
+  var stepDays = [], stepsAt = null, remAt = null;
+  function updated(ms) {  // "Last updated [Tue ]4:51 PM · " for the steps/reminders popups
+    var at = ms && new Date(ms), other = at && at.toDateString() !== new Date(now()).toDateString();
+    return at ? "Last updated " + (other ? DAYS[at.getDay()] + " " : "") + ampm(at) + " · " : "";
+  }
+  function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function renderSteps(days) {
+    stepDays = days || [];
+    if (!days || !days.length) { $("steps").style.display = "none"; return; }
+    var max = 1, W = 168, H = 44, pts = [], dots = "";
+    for (var i = 0; i < days.length; i++) max = Math.max(max, days[i].n);
+    for (i = 0; i < days.length; i++) {
+      var x = 4 + i * (W - 8) / (days.length - 1), y = H - 6 - (days[i].n / max) * (H - 14);
+      pts.push(x.toFixed(1) + "," + y.toFixed(1));
+      dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (i === days.length - 1 ? 3.5 : 2) + '" fill="' + (i === days.length - 1 ? "#ffffff" : "#9fc0f5") + '"/>';
+    }
+    $("stepg").innerHTML = '<polyline points="' + pts.join(" ") + '" fill="none" stroke="#9fc0f5" stroke-width="2" stroke-linejoin="round"/>' + dots;
+    var last = days[days.length - 1];
+    $("stepn").textContent = commas(last.n);
+    $("stepu").innerHTML = "steps" + (last.mi != null ? ' · <em class="mi num">' + last.mi.toFixed(1) + "</em> mi" : " today");
+    $("steps").style.display = "block";
+  }
+  // Tap the steps graph: each of the last 7 days with its count, newest first.
+  $("steps").onclick = function () {
+    var max = 1, tot = 0, had = 0, out = [];  // average over days with data, not the empty ones before the first upload
+    for (var i = 0; i < stepDays.length; i++) { max = Math.max(max, stepDays[i].n); tot += stepDays[i].n; if (stepDays[i].n) had++; }
+    var td = stepDays[stepDays.length - 1] || {n: 0};
+    out.push("<h3>" + commas(td.n) + " steps today" + (td.mi != null ? " · " + td.mi.toFixed(1) + " mi" : "") + "</h3>");
+    out.push('<div class="when">' + (had < stepDays.length ? had + "-day" : "7-day") + " average " + commas(Math.round(tot / Math.max(1, had))) + "</div>");
+    for (i = stepDays.length - 1; i >= 0; i--) {
+      var p = stepDays[i].date.split("-"), d = new Date(+p[0], p[1] - 1, +p[2]);
+      var name = i === stepDays.length - 1 ? "Today" : i === stepDays.length - 2 ? "Yesterday" : FULL_DAYS[d.getDay()];
+      out.push('<div class="sday"><span class="dn">' + name + '</span><span class="bt"><i style="width:' +
+        Math.round(stepDays[i].n / max * 100) + '%"></i></span><b>' + commas(stepDays[i].n) + "</b>" +
+        '<span class="mi">' + (stepDays[i].mi != null ? stepDays[i].mi.toFixed(1) + " mi" : "") + "</span></div>");
+    }
+    out.push('<div class="hint">' + updated(stepsAt) +
+      "From your iPhone (Health) · tap outside to close</div>");
+    showCard(out.join(""));
+  };
+  function isDay() {  // between today's sunrise and sunset from the Pi; 7am-7pm until that arrives
+    var n = new Date(now()), sun = dash && dash.sun;
+    if (sun && sun.sunrise && sun.sunset) return n >= parse(sun.sunrise) && n < parse(sun.sunset);
+    return n.getHours() >= 7 && n.getHours() < 19;
+  }
+  // Reminders from the iPhone shortcut (POST /reminders): the first few over the photo, tap for all.
+  var rems = [];
+  function remRow(x) { return '<div class="r">' + esc(x.title) + (x.due ? "<small>" + esc(x.due) + "</small>" : "") + "</div>"; }
+  function renderReminders(list) {
+    rems = list;
+    var out = ['<div class="label">Reminders</div>'];
+    for (var i = 0; i < list.length && i < 5; i++) out.push(remRow(list[i]));
+    if (list.length > 5) out.push('<div class="more">+' + (list.length - 5) + " more</div>");
+    $("rem").innerHTML = out.join("");
+    $("rem").style.display = list.length ? "block" : "none";
+  }
+  $("rem").onclick = function () {
+    var out = ["<h3>Reminders</h3>"];
+    for (var i = 0; i < rems.length; i++) out.push('<div class="crow"><span>' + esc(rems[i].title) + '</span><span class="r">' + esc(rems[i].due || "") + "</span></div>");
+    out.push('<div class="hint">' + updated(remAt) + "From your iPhone · tap outside to close</div>");
+    showCard(out.join(""));
+  };
+  function renderNow() {
+    var w = dash && dash.weather;
+    $("nowtemp").innerHTML = w && w.temp_f != null ? '<span class="wxi">' + wxIcon(w.desc, isDay()) + "</span>" + w.temp_f + "&deg;" : "";
+    $("nowsub").textContent = [w ? w.desc : "", hiLo(), uv && uv.max >= 3 ? "UV " + Math.round(uv.max) : ""]
+      .filter(function (x) { return x; }).join("  ·  ");
+  }
+  function renderHourly(hrs) {
+    var out = [], nowMs = now();
+    for (var i = 0; i < hrs.length && out.length < 6; i++) {
+      var d = parse(hrs[i].start);
+      if (d.getTime() + 3600000 <= nowMs) continue;
+      if (d.getTime() <= nowMs) continue;  // the current hour is already shown as the measured temperature
+      out.push('<div class="hr">' + hourLabel(d) + '<b class="num"><span class="wxi">' + wxIcon(hrs[i].short, hrs[i].day) +
+        "</span>" + hrs[i].temp + "&deg;</b>" + (hrs[i].pop >= 20 ? '<span class="pop">' + hrs[i].pop + "%</span>" : "") + "</div>");
+    }
+    $("hourly").innerHTML = out.join("");
+    $("hourly").parentNode.style.display = out.length ? "" : "none";
+  }
+  var hourly = [];
+  function openWeather() {
+    var w = dash && dash.weather, n = now(), out = [], hrs = [];
+    for (var i = 0; i < hourly.length && hrs.length < 12; i++) {
+      var d = parse(hourly[i].start);
+      if (d.getTime() <= n) continue;
+      hrs.push('<div class="hr">' + hourLabel(d) + '<span class="wxi">' + wxIcon(hourly[i].short, hourly[i].day) + '</span><b class="num">' +
+        hourly[i].temp + "&deg;</b>" + (hourly[i].pop >= 20 ? '<span class="pop">' + hourly[i].pop + "%</span>" : "") + "</div>");
+    }
+    var sun = dash && dash.sun;
+    out.push("<h3>" + (w && w.temp_f != null ? w.temp_f + "&deg; " : "") + esc(w ? w.desc : "Weather") + "</h3>");
+    out.push('<div class="when">' + [hiLo(), w && w.humidity != null ? "Humidity " + w.humidity + "%" : "",
+      uv ? "UV " + Math.round(uv.now) + " now, " + Math.round(uv.max) + " max" : "",
+      aqi != null ? "Air quality " + aqi + " (" + (aqi <= 50 ? "good" : aqi <= 100 ? "moderate" : aqi <= 150 ? "unhealthy if sensitive" :
+        aqi <= 200 ? "unhealthy" : aqi <= 300 ? "very unhealthy" : "hazardous") + ")" : "",
+      sun && sun.sunrise ? "Sunrise " + ampm(parse(sun.sunrise)) : "", sun && sun.sunset ? "Sunset " + ampm(parse(sun.sunset)) : ""]
+      .filter(function (x) { return x; }).join("  ·  ") + "</div>");
+    if (hrs.length) out.push('<div class="wxgrid">' + hrs.slice(0, 6).join("") + '</div><div class="wxgrid">' + hrs.slice(6).join("") + "</div>");
+    for (var j = 0; j < daily.length && j < 8; j++) {
+      var p = daily[j];
+      out.push('<div class="wxday"><span class="wxi">' + wxIcon(p.short, p.day) + '</span><div><b>' + esc(p.name) + "  " + p.temp + "&deg;</b>" +
+        (p.wind ? '<span class="wind">' + esc(p.wind) + "</span>" : "") + "<div>" + esc(p.detail || p.short) + "</div></div></div>");
+    }
+    out.push('<div class="hint">National Weather Service · UV and air quality from Open-Meteo · scroll for more · tap outside to close</div>');
+    showCard(out.join(""));
+  }
+  $("now").onclick = $("hourly").onclick = $("fc").onclick = openWeather;
+
+  function renderForecast(fc) {
+    // One cell per day: daytime high with the following night's low; "Tonight" first when it is evening.
+    var out = [];
+    for (var i = 0; i < fc.length && out.length < 5; i++) {
+      var p = fc[i], nxt = fc[i + 1];
+      if (!p.day && i > 0) continue;
+      var label = i === 0 ? (p.day ? "Today" : "Tonight") : DAYS[parse(p.start.slice(0, 10)).getDay()];
+      var lo = p.day && nxt && !nxt.day ? '<span class="lo">' + nxt.temp + "&deg;</span>" : "";
+      out.push('<div class="fcd">' + label + '<span class="wxi">' + wxIcon(p.short, p.day) + "</span><b class=\"num\">" + p.temp + "&deg;</b>" +
+        lo + '<span class="pop">' + (p.pop >= 20 ? p.pop + "%" : "") + "</span></div>");
+    }
+    $("fc").innerHTML = out.join("");
+  }
+
+  // ---- calendar
+  var shown = [], detailTimer = null;
+  function upcoming() {
+    var nowMs = now(), out = [];
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (!e.all_day && e.end && parse(e.end).getTime() < nowMs) continue;  // already over
+      out.push(e);
+    }
+    return out;
+  }
+  function renderNext() {
+    var nowMs = now(), best = null;
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (e.all_day) continue;
+      var s = parse(e.start).getTime(), en = e.end ? parse(e.end).getTime() : s;
+      if (en < nowMs || s - nowMs > 24 * 3600000) continue;
+      if (!best || s < parse(best.start).getTime()) best = e;
+    }
+    if (!best) { $("next").style.display = "none"; return; }
+    var st = parse(best.start).getTime(), mins = Math.round((st - nowMs) / 60000), cd, unit;
+    if (mins <= 0) { cd = "Now"; unit = "happening"; }
+    else if (mins < 60) { cd = mins; unit = "min"; }
+    else { cd = Math.floor(mins / 60) + "h" + (mins % 60 >= 5 && mins < 600 ? " " + (mins % 60) + "m" : ""); unit = "from now"; }
+    $("nk").textContent = "Next up · " + (new Date(st).toDateString() === new Date(now()).toDateString() ? "Today" : "Tomorrow");
+    $("nt").textContent = best.title;
+    $("nw").textContent = timeRange(best) + (best.where ? "  ·  " + best.where : "");
+    $("nc").textContent = cd; $("nu").textContent = unit;
+    $("next").setAttribute("data-i", shown.indexOf(best));
+    $("next").style.display = "block";
+  }
+  $("next").onclick = function () { var i = +this.getAttribute("data-i"); if (shown[i]) openDetail(shown[i]); };
+
+  function renderCalendar() {
+    var evs = upcoming(), out = [], today = new Date(now()), byDay = {}, order = [];
+    today.setHours(0, 0, 0, 0);
+    shown = [];
+    for (var i = 0; i < evs.length; i++) {
+      var k = evs[i].start.slice(0, 10);
+      if (!byDay[k]) { byDay[k] = []; order.push(k); }
+      byDay[k].push(evs[i]);
+    }
+    if (!order.length) { $("cal").innerHTML = '<div class="empty">Nothing in the next 7 days</div>'; renderNext(); return; }
+    for (var j = 0; j < order.length; j++) {
+      var d = parse(order[j]), diff = Math.round((d - today) / 86400000);
+      var label = diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : FULL_DAYS[d.getDay()];
+      out.push('<div class="day"><div class="dayname">' + label + "<span>" + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate() + "</span></div>");
+      var list = byDay[order[j]];
+      for (var n = 0; n < list.length; n++) {
+        var ev = list[n], idx = shown.push(ev) - 1;
+        out.push('<div class="ev" data-i="' + idx + '"><div class="bar" style="background:' + CAL_COLORS[ev.cal % CAL_COLORS.length] + '"></div>' +
+          '<div class="evn"><div class="t">' + esc(ev.title) + (ev.desc ? '<span class="info">&#9432;</span>' : "") + "</div>" +
+          '<div class="m">' + timeRange(ev) + (ev.where ? "  ·  " + esc(ev.where) : "") + "</div></div></div>");
+      }
+      out.push("</div>");
+    }
+    var keepTop = $("cal").scrollTop;  // the 5-minute refresh must not jump the list back to the top
+    $("cal").innerHTML = out.join("");
+    $("cal").scrollTop = keepTop;
+    renderNext();
+  }
+  function openDetail(ev) {
+    var s = parse(ev.start), day = FULL_DAYS[s.getDay()] + ", " + MONTHS[s.getMonth()] + " " + s.getDate();
+    showCard("<h3>" + esc(ev.title) + '</h3><div class="when">' + day + " &middot; " + timeRange(ev) + "</div>" +
+      (ev.where ? '<div class="where">' + esc(ev.where) + "</div>" : "") +
+      (ev.desc ? '<div class="desc">' + esc(ev.desc) + "</div>" : "") + '<div class="hint">Tap anywhere to close</div>');
+  }
+  function showCard(html) {
+    $("card").innerHTML = html;
+    $("card").scrollTop = 0;
+    $("detail").style.display = "block";
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(closeDetail, 60000);
+  }
+  function closeDetail() { clearTimeout(detailTimer); $("detail").style.display = "none"; }
+  function cardScrolls() { return $("card").scrollHeight > $("card").clientHeight; }
+  $("detail").onclick = function (e) { if (e.target === this || !cardScrolls()) closeDetail(); };
+  $("cal").onclick = function (e) {
+    var el = e.target;
+    while (el && el !== this && !el.getAttribute("data-i")) el = el.parentNode;
+    if (el && el !== this) openDetail(shown[+el.getAttribute("data-i")]);
+  };
+
+  // ---- home devices
+  var ICONS = { kasa: "💡", tuya: "🔌" }, NAME_ICONS = [[/fan/, "🌀"], [/lamp|light|bulb/, "💡"], [/projector/, "✨"]];
+  function devIcon(d) {
+    for (var i = 0; i < NAME_ICONS.length; i++) if (NAME_ICONS[i][0].test(d.name)) return NAME_ICONS[i][1];
+    return ICONS[d.type] || "●";
+  }
+  function nice(n) { return n.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  var pendingSet = null, setTimer = null, thermo = null;
+
+  // Thermostat: nudge the active setpoint(s) by one degree (same rules as the phone dashboard), sent after a short pause.
+  function thermoFields(ts) { return ts.mode === "heat" ? ["heat"] : ts.mode === "cool" ? ["cool"] : ts.mode === "auto" ? ["heat", "cool"] : []; }
+  function stepThermo(delta) {
+    if (!thermo) return;
+    var s = thermo.status, f = thermoFields(s);
+    if (!f.length) return;
+    pendingSet = pendingSet || {};
+    for (var i = 0; i < f.length; i++) {
+      var cur = pendingSet[f[i]] != null ? pendingSet[f[i]] : s[f[i]];
+      if (typeof cur !== "number") return;
+      pendingSet[f[i]] = Math.min(80, Math.max(60, Math.round(cur) + delta));
+    }
+    $("tset").textContent = setLabel(s, pendingSet);
+    clearTimeout(setTimer);
+    setTimer = setTimeout(function () {
+      var body = pendingSet; pendingSet = null;
+      $("tset").style.opacity = ".5";
+      req("POST", "/device/" + encodeURIComponent(thermo.name) + "/set", null, function () { setTimeout(refreshHome, 1500); }, body);
+    }, 1500);
+  }
+  function setLabel(s, p) {
+    p = p || {};
+    var h = p.heat != null ? p.heat : s.heat, c = p.cool != null ? p.cool : s.cool;
+    return s.mode === "heat" ? h + "°" : s.mode === "cool" ? c + "°" : s.mode === "auto" ? h + "–" + c + "°" : "Off";
+  }
+
+  function renderDevices(devs) {
+    var tiles = [], wide = [], fan = [];
+    thermo = null;
+    for (var i = 0; i < devs.length; i++) {
+      var d = devs[i], s = d.status || {}, name = esc(nice(d.name));
+      if (HIDE[d.name]) continue;
+      if (d.type === "smartrent_thermostat") {
+        thermo = d;
+        var can = thermoFields(s).length > 0, mode = s.mode ? s.mode.charAt(0).toUpperCase() + s.mode.slice(1) : "";
+        var act = s.state === "heating" ? " · heating" : s.state === "cooling" ? " · cooling" : "";
+        wide.push('<div class="tile wide"><span class="ic">🌡️</span><div class="nm">' + (s.temp != null ? s.temp + "° inside" : "Thermostat") +
+          "<small>" + esc((s.humidity != null ? Math.round(s.humidity) + "% humidity" : mode) + act) + '</small></div><div class="step' + (can ? "" : " dis") + '" data-step="-1">−</div>' +
+          '<div class="set num" id="tset">' + setLabel(s) + '</div><div class="step' + (can ? "" : " dis") + '" data-step="1">+</div></div>');
+      } else if (d.type === "smartrent_lock") {
+        // Locked: a status tile. Unlocked: red, and tapping it locks (never unlocks).
+        tiles.unshift(s.locked ? '<div class="tile"><span class="ic">🔒</span>Door locked' + (s.stale ? " (last known)" : "") + "</div>"
+          : '<div class="tile bad" data-lock="' + esc(d.name) + '"><span class="ic">🔓</span>Tap to lock</div>');
+      } else if (d.type === "smartrent_leak") {
+        tiles.push('<div class="tile' + (s.leak ? " bad" : "") + '"><span class="ic">💧</span>' + (s.leak ? "Leak!" : "No leak") + "</div>");
+      } else {
+        var cls = "tile" + (s.online === false || s.error ? " bad" : s.on ? " on" : "");
+        // A device that does not answer is usually just switched off or unplugged: say so instead of the exception name.
+        var why = s.error ? (/timeout|connect|refused|oserror|network|host|unreach/i.test(s.error) ? "not responding (off?)" : "error")
+                : s.online === false ? "offline" : "";
+        var tile = '<div class="' + cls + '" data-name="' + esc(d.name) + '" data-type="' + esc(d.type) + '" data-on="' + (s.on ? 1 : 0) + '">' +
+          '<span class="ic">' + devIcon(d) + "</span>" + name + (why ? '<small class="err">' + why + "</small>" : "") + "</div>";
+        if (s.on && s.brightness != null)  // dimmable bulb that is on: brightness slider under its tile
+          tile += '<input type="range" class="dim" min="1" max="100" value="' + s.brightness + '" data-dim="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' brightness">';
+        if (s.on && s.hue != null)  // colour bulb that is on: tap a swatch to set its colour
+          tile += swatches(d.name, s);
+        if (/fan/.test(d.name)) fan.push(tile); else tiles.push(tile);
+      }
+    }
+    tiles = fan.concat(tiles);  // fan button first
+    // "All lights off" row: counts the lights (not the fan) that are on; group all_lights in config.yaml.
+    var lit = 0, lights = 0;
+    for (var k = 0; k < devs.length; k++) {
+      var dv = devs[k];
+      if (!TOGGLE[dv.type] || /fan/.test(dv.name) || HIDE[dv.name]) continue;
+      lights++;
+      if (dv.status && dv.status.on) lit++;
+    }
+    wide.push('<div class="tile wide' + (lit ? " on" : "") + '"><span class="ic">💡</span><div class="nm">' +
+      (lit ? lit + (lit === 1 ? " light on" : " lights on") : "All lights off") + "</div>" +
+      (lit < lights ? '<div class="pill" data-group="all_lights" data-act="on">All on</div>' : "") +
+      (lit ? '<div class="pill go" data-group="all_lights" data-act="off">All off</div>' : "") + "</div>");
+    $("dev").innerHTML = wide.join("") + tiles.join("");
+  }
+  // ---- TV row (Home page only): power, volume, mute, and a link to the full remote. Needs API_TOKEN (/tv); the
+  // frame token gets 403 and the row stays hidden.
+  var tv = null;
+  function renderTv() {
+    if (!tv) { $("tvrow").innerHTML = ""; return; }
+    var on = tv.on;
+    $("tvrow").innerHTML = '<div class="tile wide' + (on ? " on" : "") + '"><span class="ic">📺</span><div class="nm">TV<small>' +
+      esc(on ? (tv.muted ? "Muted · " : "") + "Volume " + tv.volume : "Off") + "</small></div>" +
+      (on ? '<div class="step" data-tv="volume_down">−</div><div class="step" data-tv="volume_up">+</div>' +
+            '<div class="step" data-tv="mute" aria-label="' + (tv.muted ? "Unmute" : "Mute") + '">' + (tv.muted ? "🔇" : "🔊") + "</div>" : "") +
+      '<div class="step" data-tv="' + (on ? "power_off" : "power_on") + '" aria-label="Turn TV ' + (on ? "off" : "on") + '">⏻</div>' +
+      '<a class="pill" href="/remote">Remote</a></div>';
+  }
+  function refreshTv() {
+    req("GET", "/tv", null, function (err, d) { tv = err ? null : d; renderTv(); });
+  }
+  $("tvrow").onclick = function (e) {
+    var b = e.target.closest ? e.target.closest("[data-tv]") : null;
+    if (!b || !tv) return;
+    var act = b.getAttribute("data-tv");
+    b.className += " busy";
+    req("POST", "/tv/" + act, null, function () { setTimeout(refreshTv, act === "power_on" ? 5000 : 500); }, act === "mute" ? {on: !tv.muted} : null);
+  };
+  // Presence phase from the Pi: home | leaving (away countdown running) | away.
+  // Falls back to state + away_pending for an older server.
+  var PHASE_LABEL = { home: "Home", leaving: "Leaving", away: "Away" };
+  function presencePhase(p) {
+    if (p.phase) return p.phase;
+    if (!p.state) return "";
+    return p.state === "away" ? "away" : p.away_pending ? "leaving" : "home";
+  }
+  // ---- system strip (presence + Pi health) and the status card
+  function ago(s) { return s < 90 ? s + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; }
+  function renderPi(d) {
+    var pi = d.pi || {}, p = d.presence || {}, out = [];
+    function chip(label, val, cls) { out.push('<span class="chip">' + esc(label) + ' <span class="' + (cls || "") + '">' + esc(val) + "</span></span>"); }
+    var phase = presencePhase(p);
+    if (phase) chip("Presence", PHASE_LABEL[phase], phase === "home" ? "ok" : "warn");
+    var phOk = pi.pihole_active !== false && pi.dns_ok && pi.blocking_ok !== false;
+    if (pi.pihole_active != null || pi.dns_ok != null) {
+      chip("Pi-hole", phOk ? "working" : pi.pihole_active === false ? "not running" : !pi.dns_ok ? "DNS down" : "not blocking", phOk ? "ok" : "bad");
+    }
+    if (pi.temp_c != null) chip("CPU", pi.temp_c.toFixed(0) + " C" + (pi.throttled_now ? " (throttled)" : ""), pi.temp_c >= 80 ? "bad" : pi.temp_c >= 70 ? "warn" : "ok");
+    if (pi.mem_total_mb) {
+      var mp = Math.round(100 * pi.mem_used_mb / pi.mem_total_mb);
+      chip("Mem", mp + "%", mp >= 90 ? "bad" : mp >= 80 ? "warn" : "ok");
+    }
+    if (pi.disk_total_gb) {
+      var dp = Math.round(100 * pi.disk_used_gb / pi.disk_total_gb);
+      chip("SD", dp + "% of " + Math.round(pi.disk_total_gb) + " GB", dp >= 90 ? "bad" : dp >= 80 ? "warn" : "ok");
+    }
+    if (pi.load1 != null) {
+      var lp = Math.round(100 * pi.load1 / (pi.cpus || 1));
+      chip("CPU use", lp + "%", lp >= 100 ? "bad" : lp >= 75 ? "warn" : "ok");
+    }
+    if (pi.uptime_s != null) chip("Up", pi.uptime_s >= 86400 ? Math.floor(pi.uptime_s / 86400) + "d " + Math.floor(pi.uptime_s % 86400 / 3600) + "h"
+      : Math.floor(pi.uptime_s / 3600) + "h " + Math.floor(pi.uptime_s % 3600 / 60) + "m", "");
+    if (pi.wifi_dbm != null) chip("Wi-Fi", pi.wifi_dbm + " dBm", pi.wifi_dbm <= -80 ? "bad" : pi.wifi_dbm <= -70 ? "warn" : "ok");
+    if (pi.undervoltage_now || pi.undervoltage_since_boot) chip("Power", pi.undervoltage_now ? "low voltage" : "dipped since boot", pi.undervoltage_now ? "bad" : "warn");
+    if (pi.ha_active === false) chip("Automation", "not active", "bad");
+    if (d.problems && d.problems.length) chip("Problems", String(d.problems.length), "bad");
+    $("pi").innerHTML = out.join("");
+  }
+  function dayTime(iso) {
+    var t = parse(iso), n = new Date(now());
+    return (t.toDateString() === n.toDateString() ? "" : DAYS[t.getDay()] + " ") + ampm(t);
+  }
+  function openStatus() {
+    var d = dash;
+    if (!d) return;
+    var p = d.presence || {}, h = [];
+    h.push("<h3>Home status</h3>");
+    h.push('<div class="when">' + (PHASE_LABEL[presencePhase(p)] || "Home") +
+      (p.phone_seen_s_ago != null ? " &middot; phone seen " + ago(p.phone_seen_s_ago) : "") + "</div>");
+    var oc = d.weather || {}, sun = d.sun || {}, sp = [];
+    if (oc.temp_f != null) sp.push("Outside " + oc.temp_f + "&deg;" + (oc.humidity != null ? " / " + oc.humidity + "%" : "") + (oc.desc ? " &middot; " + esc(oc.desc) : ""));
+    if (sun.sunrise) sp.push("sunrise " + ampm(parse(sun.sunrise)));
+    if (sun.sunset) sp.push("sunset " + ampm(parse(sun.sunset)));
+    if (sp.length) h.push('<div class="where">' + sp.join(" &middot; ") + "</div>");
+    if (d.problems && d.problems.length) {
+      h.push('<div class="chead">Problems</div>');
+      for (var i = 0; i < d.problems.length; i++) h.push('<div class="crow"><span>' + esc(String(d.problems[i])) + '</span><span class="r bad">!</span></div>');
+    }
+    if ((d.groups || []).length) {
+      h.push('<div class="chead">Groups</div>');
+      for (var g = 0; g < d.groups.length; g++) {
+        var gn = d.groups[g].name;
+        h.push('<div class="crow"><span>' + esc(nice(gn)) + '</span><span class="cbtns"><span class="pill" data-group="' + esc(gn) + '" data-act="on">On</span>' +
+          '<span class="pill" data-group="' + esc(gn) + '" data-act="off">Off</span></span></div>');
+      }
+    }
+    var sc = (d.schedules || []).slice(0, 4);
+    if (sc.length) {
+      h.push('<div class="chead">Next up' + (p.state === "away" ? " (skipped while away)" : "") + "</div>");
+      for (var s = 0; s < sc.length; s++) {
+        h.push('<div class="crow"><span>' + (sc[s].action === "on" ? "On" : "Off") + ": " + esc(nice(sc[s].group)) + '</span><span class="r">' +
+          (sc[s].next ? dayTime(sc[s].next) : "-") + "</span></div>");
+      }
+    }
+    var ev = (d.events || []).slice(0, 5);
+    if (ev.length) {
+      h.push('<div class="chead">Recent actions</div>');
+      for (var k = 0; k < ev.length; k++) {
+        var cls = ev[k].status === "ok" ? "ok" : ev[k].status === "failed" ? "bad" : "";
+        var why = ev[k].status !== "failed" || !ev[k].detail ? "" :
+          /timeout|connect|refused|oserror|network|host|unreach/i.test(ev[k].detail) ? " (not responding, off?)" : " (" + ev[k].detail + ")";
+        h.push('<div class="crow"><span>' + esc(String(ev[k].what).replace(/_/g, " ")) + esc(why) +
+          '</span><span class="r ' + cls + '">' + dayTime(ev[k].time) + "</span></div>");
+      }
+    }
+    h.push('<div class="chead">Frame</div><div class="cbtns"><span class="pill" data-do="refresh">Refresh</span>' +
+      '<span class="pill" data-do="forget">Forget token</span><span class="pill" data-do="close">Close</span></div>');
+    // On the home Wi-Fi address (not the wall kiosk), hand this token to the Tailscale address so it never has to be typed.
+    // The #fragment stays in the browser; the page there saves it and removes it from the address bar.
+    if (TS_URL && /^(192\.168|10)\.|^172\.(1[6-9]|2\d|3[01])\./.test(location.hostname) && !window.Kiosk)
+      h.push('<div class="cbtns"><a class="pill" href="' + TS_URL + '/#token=' +
+        encodeURIComponent(token) + '">Open over Tailscale (logs in)</a></div>');
+    showCard(h.join(""));
+  }
+  $("status").onclick = openStatus;
+  // Black right away; the kiosk app sees "off" on its next poll and lets the backlight sleep. Tap to see the page again.
+  $("scroff").onclick = function () { $("off").style.display = "block"; req("POST", "/frame/screen/off", null, function () {}); };
+  $("off").onclick = function () { this.style.display = "none"; };
+  $("card").onclick = function (e) {
+    var b = e.target;
+    while (b && b !== this && !(b.getAttribute("data-group") || b.getAttribute("data-do"))) b = b.parentNode;
+    if (!b || b === this) return;
+    e.stopPropagation();
+    if (b.getAttribute("data-group")) {
+      var act = b.getAttribute("data-act") === "on" ? "on" : "off";
+      b.textContent = act === "on" ? "Turning on…" : "Turning off…";
+      req("POST", "/group/" + encodeURIComponent(b.getAttribute("data-group")) + "/" + act, null, function () { setTimeout(refreshHome, 1500); });
+      return;
+    }
+    var what = b.getAttribute("data-do");
+    if (what === "refresh") { refreshHome(); refreshFrame(); closeDetail(); }
+    else if (what === "forget") { store(KEY, null); location.reload(); }
+    else closeDetail();
+  };
+
+  $("dev").onclick = function (e) {
+    var b = e.target;
+    while (b && b !== this && !(b.getAttribute("data-name") || b.getAttribute("data-step") || b.getAttribute("data-lock") || b.getAttribute("data-group"))) b = b.parentNode;
+    if (!b || b === this) return;
+    if (b.getAttribute("data-group")) {
+      var act = b.getAttribute("data-act") === "on" ? "on" : "off";
+      b.textContent = act === "on" ? "Turning on…" : "Turning off…";
+      req("POST", "/group/" + encodeURIComponent(b.getAttribute("data-group")) + "/" + act, null, function () { setTimeout(refreshHome, 1500); });
+      return;
+    }
+    if (b.getAttribute("data-step")) { if (b.className.indexOf("dis") < 0) stepThermo(+b.getAttribute("data-step")); return; }
+    if (b.getAttribute("data-lock")) {  // lock only: unlocking is deliberately not offered on the wall screen
+      b.textContent = "Locking…";
+      req("POST", "/device/" + encodeURIComponent(b.getAttribute("data-lock")) + "/lock", null, function () { setTimeout(refreshHome, 2000); });
+      return;
+    }
+    if (!TOGGLE[b.getAttribute("data-type")] || b.className.indexOf("busy") >= 0) return;
+    b.className += " busy";
+    var nm = b.getAttribute("data-name"), turnOn = b.getAttribute("data-on") !== "1";
+    req("POST", "/device/" + encodeURIComponent(nm) + "/" + (turnOn ? "on" : "off"), null, function (err) {
+      // Show the confirmed state now: a full status poll can take ~8 s when an unplugged device times out.
+      var devs = (!err && dash && dash.devices) || [];
+      for (var i = 0; i < devs.length; i++) if (devs[i].name === nm) { devs[i].status = devs[i].status || {}; devs[i].status.on = turnOn; devs[i].status.error = null; devs[i].status.online = true; }
+      if (devs.length) renderDevices(devs);
+      setTimeout(refreshHome, 800);
+    });
+  };
+
+  // Colour swatches: two whites (color_temp, Kelvin) and five colours (hue + saturation).
+  var SWATCH = [
+    { label: "Warm white", css: "#ffd9a0", set: { color_temp: 2700 } },
+    { label: "Cool white", css: "#eef4ff", set: { color_temp: 5000 } },
+    { label: "Red", css: "#ff3b30", set: { hue: 0, saturation: 100 } },
+    { label: "Orange", css: "#ff9500", set: { hue: 30, saturation: 100 } },
+    { label: "Green", css: "#34c759", set: { hue: 120, saturation: 100 } },
+    { label: "Blue", css: "#0a84ff", set: { hue: 220, saturation: 100 } },
+    { label: "Purple", css: "#bf5af2", set: { hue: 280, saturation: 100 } }];
+  function swatches(name, s) {
+    var out = '<div class="sw">';
+    for (var i = 0; i < SWATCH.length; i++) {
+      var w = SWATCH[i].set;
+      // white swatch is current when in white mode near that Kelvin; colour swatch when in colour mode at that hue
+      var cur = w.color_temp ? s.color_temp && Math.abs(s.color_temp - w.color_temp) < 600
+        : !s.color_temp && s.saturation > 50 && Math.abs(s.hue - w.hue) < 15;
+      out += '<span role="button" class="' + (cur ? "cur" : "") + '" style="background:' + SWATCH[i].css + '" data-sw="' + i +
+        '" data-swn="' + esc(name) + '" aria-label="' + esc(name) + " " + SWATCH[i].label + '"></span>';
+    }
+    return out + "</div>";
+  }
+  $("dev").addEventListener("click", function (e) {
+    var t = e.target, i = t.getAttribute("data-sw");
+    if (i == null) return;
+    var row = t.parentNode.children;
+    for (var k = 0; k < row.length; k++) row[k].className = row[k] === t ? "cur" : "";
+    req("POST", "/device/" + encodeURIComponent(t.getAttribute("data-swn")) + "/set", null, function () { setTimeout(refreshHome, 800); },
+      SWATCH[+i].set);
+  });
+
+  $("dev").onchange = function (e) {
+    var nm = e.target.getAttribute("data-dim");
+    if (nm) req("POST", "/device/" + encodeURIComponent(nm) + "/set", null, function () { setTimeout(refreshHome, 800); },
+      { brightness: +e.target.value });
+  };
+
+  // ---- photos
+  function nextPhoto() {
+    if (!photos.length) return;
+    photoIdx = (photoIdx + 1) % photos.length;
+    var ph = photos[photoIdx], obj = typeof ph === "object";  // Unsplash photo: {name, by}
+    req("GET", "/frame/photo/" + encodeURIComponent(obj ? ph.name : ph), "blob", function (err, blob) {
+      if (!err) showPhoto(URL.createObjectURL(blob));
+      else if (Date.now() - photoListAt > 60000) { photoListAt = Date.now(); refreshFrame(); }  // stale list (new daily photo)
+    });
+  }
+  function showPhoto(url) {
+      var next = $("p" + (1 - photoSlot)), cur = $("p" + photoSlot);
+      next.onload = function () {
+        next.className = "photo show"; cur.className = "photo";
+        var old = cur.getAttribute("data-url");
+        setTimeout(function () { if (old) URL.revokeObjectURL(old); }, 2000);
+        photoSlot = 1 - photoSlot;
+      };
+      next.setAttribute("data-url", url);
+      next.src = url;
+  }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  // ---- refresh
+  function refreshHome() {
+    if (pendingSet) return;  // don't overwrite a thermostat change that is still being chosen
+    req("GET", "/dashboard.json", null, function (err, d) {
+      if (err) return;
+      lastOk = now(); dash = d;
+      // SmartRent is a slow cloud login: a poll right after a Pi restart can time out and report an error, which would
+      // draw as "Off" / "Tap to lock". Keep the last good lock/thermostat state instead (survives page reloads).
+      var devs = d.devices || [];
+      for (var i = 0; i < devs.length; i++) {
+        if (devs[i].type !== "smartrent_lock" && devs[i].type !== "smartrent_thermostat") continue;
+        var k = "last_" + devs[i].name, st = devs[i].status || {};
+        if (st.error || (st.locked == null && st.mode == null)) { var old = load(k); if (old) { devs[i].status = JSON.parse(old); devs[i].status.stale = true; } }
+        else store(k, JSON.stringify(st));
+      }
+      renderNow();
+      renderDevices(d.devices || []);
+      renderPi(d);
+      tick();
+    });
+  }
+  function refreshFrame() {
+    req("GET", "/frame.json", null, function (err, d) {
+      if (err) return;
+      if (d.page) {  // a new frame.html was deployed: reload to pick it up
+        if (pageVersion && d.page !== pageVersion) { location.reload(); return; }
+        pageVersion = d.page;
+      }
+      if (d.now) { skew = d.now - Date.now(); tick(); }
+      events = d.calendar || [];
+      renderCalendar();
+      var fc = d.forecast || {};
+      daily = fc.daily || [];
+      uv = fc.uv || null; aqi = fc.aqi != null ? fc.aqi : null;
+      stepsAt = d.steps_at || null; remAt = d.reminders_at || null;
+      renderReminders(d.reminders || []);
+      renderSteps(d.steps);
+      renderForecast(daily);
+      hourly = fc.hourly || [];
+      renderHourly(hourly);
+      renderNow();
+      var had = photos.length;
+      photos = shuffle(d.photos || []);
+      if (!had) nextPhoto();
+    });
+  }
+
+  var timers = [];
+  function stopTimers() { for (var i = 0; i < timers.length; i++) clearInterval(timers[i]); timers = []; }
+  function start() {
+    stopTimers();
+    if (HOME_ONLY) {  // Home controls only: no photos, calendar or /frame.json (that one tells the Pi the wall frame is alive)
+      document.documentElement.className += " homeonly";
+      tick(); refreshHome(); refreshTv();
+      timers.push(setInterval(tick, 10000), setInterval(refreshHome, 20000), setInterval(refreshTv, 20000));
+      return;
+    }
+    if (window.Kiosk && Kiosk.setToken) Kiosk.setToken(token);  // lets the kiosk app run the screen schedule
+    tick(); refreshHome(); refreshFrame();
+    timers.push(setInterval(tick, 10000), setInterval(refreshHome, 60000),
+                setInterval(refreshFrame, 5 * 60000), setInterval(nextPhoto, 30000),
+                setInterval(renderCalendar, 5 * 60000));
+  }
+  // Reload once a day (picks up page updates, frees WebView memory).
+  setTimeout(function () { location.reload(); }, 24 * 3600 * 1000);
+  if (token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>
