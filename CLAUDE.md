@@ -8,7 +8,7 @@ This repo is a set of independent home automation pieces that people set up on t
 - `presence/` is documentation for code that lives in `pi-hub/homeauto/engine.py`.
 - `wall-frame-kiosk/`, `phone-shortcuts/`, `lg-tv/` (remote page and home row) and `desktop-app/` are clients of the Pi hub's API.
 - `phone-link/` runs on the same Pi (Bluetooth to an iPhone). `desktop-app/` is its PC side.
-- `desktop-tweaks/` and `privacy/` are mostly standalone.
+- `privacy/` is standalone.
 
 ## When helping someone set this up
 

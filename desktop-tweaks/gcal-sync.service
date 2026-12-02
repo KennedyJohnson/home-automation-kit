@@ -1,6 +1,0 @@
-[Unit]
-Description=Sync Google Calendar into Akonadi (Plasma clock popup)
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/qdbus6 org.freedesktop.Akonadi.Resource.akonadi_google_resource_0 / org.freedesktop.Akonadi.Resource.synchronize
