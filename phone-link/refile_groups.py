@@ -215,8 +215,8 @@ if __name__ == "__main__":
             old_direct = [tuple(p) for p in json.load(open(DIRECT, encoding="utf-8"))]
         except (OSError, ValueError, TypeError):
             old_direct = []
-        known = set(old_direct)
-        merged = (old_direct + sorted(p for p in direct if p not in known))[-DIRECT_KEEP:]
+        seen = set(old_direct)
+        merged = (old_direct + sorted(p for p in direct if p not in seen))[-DIRECT_KEEP:]
         with open(DIRECT + ".tmp", "w", encoding="utf-8") as f:
             json.dump(merged, f, ensure_ascii=False)
         os.replace(DIRECT + ".tmp", DIRECT)

@@ -15,7 +15,6 @@ log = logging.getLogger(__name__)
 
 
 class Device:
-    kind = "device"
 
     def __init__(self, name, cfg):
         self.name, self.cfg = name, cfg
@@ -31,13 +30,16 @@ class Device:
 
 
 class KasaDevice(Device):
-    kind = "kasa"
-
     _lock = None
+    _offline_since = None  # time.time() when it went unreachable, None while it answers
+    _fails = 0  # failed attempts in a row, counted across calls
+    _last_fail = 0.0
+    _last_scan = 0.0
 
     async def _run(self, fn):
         if self._lock is None:
             self._lock = asyncio.Lock()
+        self._retiring = set()  # close-later tasks for retired sessions (strong refs)
         async with self._lock:  # the KP401 fails on parallel connections
             async with asyncio.timeout(90):
                 return await self._run_locked(fn)
@@ -58,7 +60,7 @@ class KasaDevice(Device):
                 )
                 await d.update()
                 r = await fn(d)
-                if getattr(self, "_offline_since", None):
+                if self._offline_since:
                     log.info("kasa %s back online", self.name)
                 self._offline_since, self._fails = None, 0
                 return r
@@ -66,9 +68,9 @@ class KasaDevice(Device):
                 last = e
                 log.debug("kasa %s attempt %d failed: %s", self.name, attempt + 1, e)
                 # Counted across calls: the dashboard poll's 8 s cap cuts a call short after one or two attempts.
-                self._fails = getattr(self, "_fails", 0) + 1
+                self._fails += 1
                 self._last_fail = time.time()
-                if self._fails >= 3 and not getattr(self, "_offline_since", None):
+                if self._fails >= 3 and not self._offline_since:
                     log.warning("kasa %s unreachable (%s); off at the switch or unplugged?", self.name, e)
                     self._offline_since = time.time()
                 if attempt < 2:
@@ -86,7 +88,7 @@ class KasaDevice(Device):
     async def _rediscover(self):
         """Broadcast discovery, match by MAC (at most every 10 min). True if the IP changed."""
         mac = (self.cfg.get("mac") or "").lower()
-        if not mac or time.time() - getattr(self, "_last_scan", 0) < 600:
+        if not mac or time.time() - self._last_scan < 600:
             return False
         self._last_scan = time.time()
         from kasa import Discover
@@ -130,7 +132,7 @@ class KasaDevice(Device):
             return out
 
         # Known offline: answer at once and only re-check every few minutes (on/off commands always try).
-        if getattr(self, "_offline_since", None) and time.time() - getattr(self, "_last_fail", 0) < self.OFFLINE_RECHECK:
+        if self._offline_since and time.time() - self._last_fail < self.OFFLINE_RECHECK:
             raise ConnectionError("%s offline" % self.name)
         return await self._run(f)
 
@@ -179,16 +181,10 @@ class KasaDevice(Device):
         await self._run(f)
 
     async def on(self):
-        async def f(d):
-            await d.turn_on()
-
-        await self._run(f)
+        await self._run(lambda d: d.turn_on())
 
     async def off(self):
-        async def f(d):
-            await d.turn_off()
-
-        await self._run(f)
+        await self._run(lambda d: d.turn_off())
 
 
 class TuyaDevice(Device):
@@ -196,7 +192,6 @@ class TuyaDevice(Device):
     If the plug stops answering (new IP after a router change, firmware switched protocol version),
     it is found again by its device id with a LAN scan."""
 
-    kind = "tuya"
     _version = None
     _last_scan = 0.0
 
@@ -290,7 +285,6 @@ class SmartRentHub:
         self._api = None
         self._session = None
         self._lock = asyncio.Lock()
-        self.last_ok = None  # time.time() of the last successful call
 
     RETIRE_AFTER = 60  # seconds an old session stays open after a re-login, so calls still using it can finish
 
@@ -313,7 +307,6 @@ class SmartRentHub:
                     await s.close()
                 except Exception:
                     pass
-            self._retiring = getattr(self, "_retiring", set())
             t = asyncio.ensure_future(later())
             self._retiring.add(t)
             t.add_done_callback(self._retiring.discard)
@@ -356,7 +349,7 @@ class SmartRentHub:
         try:
             async with asyncio.timeout(self.LOGIN_TIMEOUT + self.CALL_TIMEOUT):
                 api = await self.api(fresh=fresh)
-                r = await fn(api)
+                return await fn(api)
         except LookupError:
             raise
         except Exception as e:
@@ -364,9 +357,7 @@ class SmartRentHub:
                 "SmartRent call failed (%s: %s); retrying with a new login", type(e).__name__, e
             )
             async with asyncio.timeout(self.LOGIN_TIMEOUT + self.CALL_TIMEOUT):
-                r = await fn(await self.api(fresh=True, failed=api))
-        self.last_ok = time.time()
-        return r
+                return await fn(await self.api(fresh=True, failed=api))
 
 
 def _pick(devs, name):
@@ -380,13 +371,15 @@ def _pick(devs, name):
     return devs[0]
 
 
-class SmartRentLock(Device):
-    kind = "lock"
+class SmartRentDevice(Device):
+    """A device on the SmartRent account, reached through the shared hub login."""
 
     def __init__(self, name, cfg, hub):
         super().__init__(name, cfg)
         self.hub = hub
 
+
+class SmartRentLock(SmartRentDevice):
     async def status(self, fresh=False):
         async def f(api):
             d = _pick(api.get_locks(), self.cfg.get("smartrent_name"))
@@ -420,7 +413,6 @@ class SmartRentLock(Device):
 class SmartRentLeakSensor(Device):
     """All leak sensors on the account, reported as one: leak is True if any of them is wet."""
 
-    kind = "leak"
 
     def __init__(self, name, cfg, hub):
         super().__init__(name, cfg)
@@ -447,13 +439,7 @@ class SmartRentLeakSensor(Device):
         return await self.hub.call(f, fresh=fresh)
 
 
-class SmartRentThermostat(Device):
-    kind = "thermostat"
-
-    def __init__(self, name, cfg, hub):
-        super().__init__(name, cfg)
-        self.hub = hub
-
+class SmartRentThermostat(SmartRentDevice):
     async def status(self, fresh=False):
         async def f(api):
             t = _pick(api.get_thermostats(), self.cfg.get("smartrent_name"))
@@ -494,20 +480,19 @@ class SmartRentThermostat(Device):
         await self.hub.call(f)
 
 
+DEVICE_TYPES = {"kasa": KasaDevice, "tuya": TuyaDevice}
+SMARTRENT_TYPES = {"smartrent_lock": SmartRentLock, "smartrent_thermostat": SmartRentThermostat,
+                   "smartrent_leak": SmartRentLeakSensor}
+
+
 def build_devices(cfg):
     hub, out = SmartRentHub(), {}
     for name, d in cfg["devices"].items():
         t = d["type"]
-        if t == "kasa":
-            out[name] = KasaDevice(name, d)
-        elif t == "tuya":
-            out[name] = TuyaDevice(name, d)
-        elif t == "smartrent_lock":
-            out[name] = SmartRentLock(name, d, hub)
-        elif t == "smartrent_thermostat":
-            out[name] = SmartRentThermostat(name, d, hub)
-        elif t == "smartrent_leak":
-            out[name] = SmartRentLeakSensor(name, d, hub)
+        if t in DEVICE_TYPES:
+            out[name] = DEVICE_TYPES[t](name, d)
+        elif t in SMARTRENT_TYPES:
+            out[name] = SMARTRENT_TYPES[t](name, d, hub)
         else:
             raise ValueError("unknown device type %r for %s" % (t, name))
     return out

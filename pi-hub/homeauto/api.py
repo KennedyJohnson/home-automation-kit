@@ -221,14 +221,14 @@ def make_app(engine):
         return (text.replace("{{TAILSCALE_URL}}", str(api_cfg.get("tailscale_url") or "").rstrip("/"))
                     .replace("{{TV_HOST}}", str((engine.cfg.get("tv") or {}).get("host") or "")))
 
-    async def dashboard_page(_):
-        # /dashboard is the same page as the wall frame (frame.html), so the phone/PC view matches the device.
-        return web.Response(
-            text=page_text(FRAME_PAGE),
-            content_type="text/html",
-            charset="utf-8",
-            headers=FRAME_HEADERS,
-        )
+    def html_page(path, headers):
+        async def handler(_):
+            return web.Response(text=page_text(path), content_type="text/html", charset="utf-8", headers=headers)
+        return handler
+
+    # /, /dashboard and /home are the same page as the wall frame (frame.html), so the phone/PC view matches the device.
+    frame_page = html_page(FRAME_PAGE, FRAME_HEADERS)
+    remote_page = html_page(REMOTE_PAGE, DASH_HEADERS)
 
     async def dashboard_json(_):
         return web.json_response(
@@ -236,14 +236,6 @@ def make_app(engine):
         )
 
     frame = engine.frame = Frame(engine)  # engine runs frame.watch_loop
-
-    async def frame_page(_):
-        return web.Response(
-            text=page_text(FRAME_PAGE),
-            content_type="text/html",
-            charset="utf-8",
-            headers=FRAME_HEADERS,
-        )
 
     async def frame_json(_):
         frame.page_seen = time.time()
@@ -387,14 +379,6 @@ def make_app(engine):
         LgTv(engine.cfg["tv"]) if engine.cfg.get("tv") else None
     )  # engine turns it off on leaving
 
-    async def remote_page(_):
-        return web.Response(
-            text=page_text(REMOTE_PAGE),
-            content_type="text/html",
-            charset="utf-8",
-            headers=DASH_HEADERS,
-        )
-
     async def tv_state(_):
         if not tv:
             raise web.HTTPNotFound()
@@ -424,9 +408,9 @@ def make_app(engine):
         [
             web.get("/health", health),
             web.get("/status", status),
-            web.get("/", dashboard_page),
-            web.get("/dashboard", dashboard_page),
-            web.get("/home", dashboard_page),
+            web.get("/", frame_page),
+            web.get("/dashboard", frame_page),
+            web.get("/home", frame_page),
             web.get("/dashboard.json", dashboard_json),
             web.get("/frame", frame_page),
             web.get("/frame.json", frame_json),

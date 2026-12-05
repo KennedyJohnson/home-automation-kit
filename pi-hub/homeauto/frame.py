@@ -45,6 +45,12 @@ def _number(v):
     raise TypeError("expected a number, got %s" % type(v).__name__)
 
 
+def _write_atomic(path, data):
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+
+
 class Frame:
     CAL_TTL = 900        # calendar feeds: refetch every 15 min
     FC_TTL = 1800        # NWS forecast updates about hourly
@@ -208,14 +214,10 @@ class Frame:
                         except (aiohttp.ClientError, asyncio.TimeoutError):
                             log.info("unsplash: no full-size copy today")
                     os.makedirs(self.photo_dir, exist_ok=True)
-                    with open(self.unsplash_file + ".tmp", "wb") as f:
-                        f.write(img)
-                    os.replace(self.unsplash_file + ".tmp", self.unsplash_file)
+                    _write_atomic(self.unsplash_file, img)
                     wide_file = os.path.join(self.photo_dir, ".unsplash-full.jpg")
                     if wide:
-                        with open(wide_file + ".tmp", "wb") as f:
-                            f.write(wide)
-                        os.replace(wide_file + ".tmp", wide_file)
+                        _write_atomic(wide_file, wide)
                     elif os.path.exists(wide_file):
                         os.remove(wide_file)  # yesterday's photo: the PC falls back to today's frame copy
                     # name changes daily so the frame never shows yesterday's cached copy
@@ -347,5 +349,8 @@ class Frame:
         # page: frame.html's modification time. The page reloads itself when this changes, so a deploy reaches
         # the wall frame within one refresh (5 min) without touching the device.
         page = int(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), "frame.html")))
-        return {"calendar": await self._calendar(), "forecast": await self._forecast(), "photos": self.photos(), "steps": self.steps(), "steps_at": self.engine._load().get("steps_at"), "reminders": self.engine._load().get("reminders"), "reminders_at": self.engine._load().get("reminders_at"), "page": page,
-                "now": int(time.time() * 1000)}
+        cal, fc = await self._calendar(), await self._forecast()
+        st = self.engine._load()
+        return {"calendar": cal, "forecast": fc, "photos": self.photos(), "steps": self.steps(),
+                "steps_at": st.get("steps_at"), "reminders": st.get("reminders"), "reminders_at": st.get("reminders_at"),
+                "page": page, "now": int(time.time() * 1000)}
