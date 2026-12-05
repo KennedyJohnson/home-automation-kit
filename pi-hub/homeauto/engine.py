@@ -110,6 +110,34 @@ def _dns_health():
     return res
 
 
+async def _reap(p):
+    """Kill and reap a timed-out child. It may have exited on its own in the meantime (a busy Pi),
+    which makes kill() raise ProcessLookupError; that is fine."""
+    try:
+        p.kill()
+    except ProcessLookupError:
+        pass
+    await p.wait()
+
+
+async def _output(*args, timeout=None):
+    """Run a command and return its stdout as text (stderr dropped). On timeout the child is killed and
+    asyncio.TimeoutError raised."""
+    p = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        out = (await asyncio.wait_for(p.communicate(), timeout))[0]
+    except asyncio.TimeoutError:
+        await _reap(p)
+        raise
+    return out.decode()
+
+
+def _config_macs(wifi):
+    """The phone's Wi-Fi MAC(s) from config (presence.wifi.phone_mac: one string or a list), lowercased."""
+    m = wifi.get("phone_mac", "")
+    return [x.lower() for x in (m if isinstance(m, list) else [m])]
+
+
 class UnknownName(KeyError):
     pass
 
@@ -198,6 +226,11 @@ class Engine:
         self._misses = 0
         self._lock_calls = {"lock": collections.deque(), "unlock": collections.deque()}
         self._bg = set()  # strong refs to fire-and-forget tasks (the loop only holds them weakly)
+        self.frame = self.tv = None  # set by api.make_app
+        self._pi_cache = self._wx_cache = None  # (monotonic time, data)
+        self._wx_stations = None
+        self._last_sweep = 0
+        self._phone_ips = {}  # phone MAC -> last IP it answered on
 
     # ---- config validation (fail fast at boot; systemd then alerts)
     def _validate(self):
@@ -277,7 +310,6 @@ class Engine:
             await (d.on() if action == "on" else d.off())
         except Exception as e:
             log.info("%s %s skipped: %s (optional device, probably switched off at the lamp)", d.name, action, type(e).__name__)
-        return None
 
     async def set_group(self, group, action):
         devs = self.group(group)
@@ -390,15 +422,12 @@ class Engine:
             return data
 
     async def _pi_stats_cached(self):
-        c = getattr(self, "_pi_cache", None)
+        c = self._pi_cache
         if c and time.monotonic() - c[0] < 30:
             return c[1]
 
         async def cmd(*args):
-            p = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE,
-                                                     stderr=asyncio.subprocess.DEVNULL)
-            o, _ = await asyncio.wait_for(p.communicate(), 5)
-            return o.decode().strip()
+            return (await _output(*args, timeout=5)).strip()
         try:
             data = await asyncio.to_thread(pi_stats)
             for key, unit in (("pihole_active", "pihole-FTL"), ("ha_active", "home-automation")):
@@ -425,7 +454,7 @@ class Engine:
     async def _weather(self):
         """Outdoor temp/humidity from the nearest National Weather Service station with a reading.
         Cached; failures return the last good value (or None) and never raise."""
-        c = getattr(self, "_wx_cache", None)
+        c = self._wx_cache
         if c and time.monotonic() - c[0] < self.WX_TTL:
             return c[1]
         data = c[1] if c else None
@@ -433,7 +462,7 @@ class Engine:
             loc = self.cfg["location"]
             to = aiohttp.ClientTimeout(total=10)
             async with aiohttp.ClientSession(headers=self.WX_HEADERS, timeout=to) as s:
-                stations = getattr(self, "_wx_stations", None)
+                stations = self._wx_stations
                 if not stations:
                     async with s.get("https://api.weather.gov/points/%.4f,%.4f" % (loc["latitude"], loc["longitude"])) as r:
                         r.raise_for_status()
@@ -505,7 +534,7 @@ class Engine:
             "pi": await self._pi_stats_cached(),
             "weather": await self._weather(),
             "sun": self._sun_today(now),
-            "photo": next((p for p in self.frame.photos() if isinstance(p, dict)), None) if getattr(self, "frame", None) else None,  # today's Unsplash photo, for the TV
+            "photo": next((p for p in self.frame.photos() if isinstance(p, dict)), None) if self.frame else None,  # today's Unsplash photo, for the TV
         }
 
     # ---- presence: shared transitions
@@ -590,10 +619,9 @@ class Engine:
                 problems.append("thermostat")
                 log.error("setback failed: %s", e)
                 await self.alerts.fail(("thermo",), "Thermostat setback failed (%s)" % type(e).__name__, "high")
-        tv = getattr(self, "tv", None)
-        if a.get("tv_off") and tv:
+        if a.get("tv_off") and self.tv:
             try:
-                await tv.off()
+                await self.tv.off()
             except Exception as e:
                 problems.append("TV")
                 log.error("tv off failed: %s", e)
@@ -729,30 +757,18 @@ class Engine:
         raise NotImplementedError("auto_unlock needs the safety checks from the plan")
 
     # ---- Wi-Fi presence (Pi-side; no phone app)
-    @staticmethod
-    async def _reap(p):
-        """Kill and reap a timed-out child. It may have exited on its own in the meantime (a busy Pi),
-        which makes kill() raise ProcessLookupError; that is fine."""
-        try:
-            p.kill()
-        except ProcessLookupError:
-            pass
-        await p.wait()
-
     async def _ping(self, ip, count=2):
         p = await asyncio.create_subprocess_exec("ping", "-c", str(count), "-W", "2", ip,
                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         try:
             return await asyncio.wait_for(p.wait(), 15) == 0
         except asyncio.TimeoutError:
-            await self._reap(p)
+            await _reap(p)
             return False
 
     async def _neigh_ip_for_mac(self, mac, reachable_only=False):
         """IPv4 the kernel's neighbour table has for this MAC (not failed), or None."""
-        nb = await asyncio.create_subprocess_exec("ip", "-4", "neigh", "show", stdout=asyncio.subprocess.PIPE,
-                                                  stderr=asyncio.subprocess.DEVNULL)
-        for line in (await nb.communicate())[0].decode().lower().splitlines():
+        for line in (await _output("ip", "-4", "neigh", "show")).lower().splitlines():
             parts = line.split()
             if "lladdr" in parts and parts[parts.index("lladdr") + 1] == mac and parts[-1] not in ("failed", "incomplete"):
                 if not reachable_only or parts[-1] == "reachable":
@@ -771,7 +787,7 @@ class Engine:
                 try:
                     await p.wait()
                 except asyncio.CancelledError:  # sweep timed out: don't leave the ping running or unreaped
-                    await self._reap(p)
+                    await _reap(p)
                     raise
         await asyncio.wait_for(asyncio.gather(*[one(i) for i in range(1, 255)]), 90)
 
@@ -780,9 +796,7 @@ class Engine:
         (fresh ARP reply to our probe) with the right MAC also counts. STALE entries never count."""
         if await self._ping(ip):
             return True
-        nb = await asyncio.create_subprocess_exec("ip", "neigh", "show", ip, stdout=asyncio.subprocess.PIPE,
-                                                  stderr=asyncio.subprocess.DEVNULL)
-        out = (await nb.communicate())[0].decode().lower()
+        out = (await _output("ip", "neigh", "show", ip)).lower()
         return mac in out and "reachable" in out
 
     async def _find_by_mac(self, mac, ip, w):
@@ -790,7 +804,7 @@ class Engine:
         if ip and await self._alive(ip, mac):
             return ip
         found = await self._neigh_ip_for_mac(mac)
-        if found is None and time.monotonic() - getattr(self, "_last_sweep", 0) > 300:
+        if found is None and time.monotonic() - self._last_sweep > 300:
             self._last_sweep = time.monotonic()
             try:
                 await self._sweep(w["phone_ip"].rsplit(".", 1)[0])
@@ -809,15 +823,11 @@ class Engine:
     async def _bt_connected(self, addr):
         """BlueZ says the paired phone is connected right now (Classic or LE, via phonelink's pairing)."""
         path = "/org/bluez/hci0/dev_" + addr.upper().replace(":", "_")
-        p = await asyncio.create_subprocess_exec("busctl", "get-property", "org.bluez", path, "org.bluez.Device1",
-                                                 "Connected", stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.DEVNULL)
         try:
-            out = (await asyncio.wait_for(p.communicate(), 10))[0]
+            out = await _output("busctl", "get-property", "org.bluez", path, "org.bluez.Device1", "Connected", timeout=10)
         except asyncio.TimeoutError:
-            await self._reap(p)
             return False
-        return out.strip() == b"b true"
+        return out.strip() == "b true"
 
     async def _phone_seen(self, w):
         """True/False, or None if our own network looks down (then we learn nothing about the phone).
@@ -826,16 +836,15 @@ class Engine:
         counts as home, even with Wi-Fi off."""
         if w.get("phone_bt") and await self._bt_connected(w["phone_bt"]):
             return True
-        macs = w["phone_mac"] if isinstance(w["phone_mac"], list) else [w["phone_mac"]]
-        macs = list(macs) + [m for m in self._load().get("learned_phone_macs", []) if m not in macs]
-        ips = self.__dict__.setdefault("_phone_ips", {})
+        macs = _config_macs(w)
+        macs += [m for m in self._load().get("learned_phone_macs", []) if m not in macs]
         for i, mac in enumerate(m.lower() for m in macs):
-            known = ips.get(mac) or (w["phone_ip"] if i == 0 else None)
+            known = self._phone_ips.get(mac) or (w["phone_ip"] if i == 0 else None)
             now_ip = await self._find_by_mac(mac, known, w)
             if now_ip:
                 if now_ip != known:
                     log.info("phone (%s) now at %s (tracked by MAC)", mac, now_ip)
-                ips[mac] = now_ip
+                self._phone_ips[mac] = now_ip
                 return True
         gw = w.get("gateway")
         if gw and not await self._ping(gw):
@@ -878,12 +887,9 @@ class Engine:
     async def learn_phone(self, ip):
         """An authenticated Shortcut request came from the phone on the LAN: it is home, and if its
         private Wi-Fi address changed (forgot/rejoined a network) remember the new one."""
-        nb = await asyncio.create_subprocess_exec("ip", "neigh", "show", ip, stdout=asyncio.subprocess.PIPE,
-                                                  stderr=asyncio.subprocess.DEVNULL)
-        parts = (await nb.communicate())[0].decode().lower().split()
+        parts = (await _output("ip", "neigh", "show", ip)).lower().split()
         mac = parts[parts.index("lladdr") + 1] if "lladdr" in parts else None
-        w = self.cfg["presence"].get("wifi") or {}
-        known = [m.lower() for m in (w.get("phone_mac") if isinstance(w.get("phone_mac"), list) else [w.get("phone_mac", "")])]
+        known = _config_macs(self.cfg["presence"].get("wifi") or {})
         learned = self._load().get("learned_phone_macs", [])
         if mac and mac not in known and mac not in learned:
             self._save(learned_phone_macs=learned + [mac])
@@ -1013,7 +1019,7 @@ class Engine:
                   ("thermo_guard", self.thermostat_guard_loop), ("away_lights", self.away_lights_loop),
                   ("night_lock", self.night_lock_loop),
                   ("heartbeat", self.heartbeat_loop)]
-        if getattr(self, "frame", None):
+        if self.frame:
             loops.append(("frame_watch", self.frame.watch_loop))
             loops.append(("unsplash", self.frame.unsplash_loop))
         return [asyncio.create_task(self._supervise(n, f)) for n, f in loops]
