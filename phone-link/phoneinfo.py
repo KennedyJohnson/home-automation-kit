@@ -48,6 +48,21 @@ PLAYER_ATTRS = {0: "name", 1: "playback", 2: "volume", 3: "bundle"}
 TRACK_ATTRS = {0: "artist", 1: "album", 2: "title", 3: "duration"}
 STATES = {0: "paused", 1: "playing", 2: "rewinding", 3: "forwarding"}
 
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_atomic(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
 PHOTO_DIR = os.path.expanduser("~/.cache/phonelink/photos")
 PHOTO_EVERY = 24 * 3600  # a full phonebook pull with photos wakes the iPhone; once a day is plenty
 
@@ -57,20 +72,12 @@ state = {"connected": False, "battery": None, "battery_last": None, "ams": False
 # The exact battery comes over the LE link, which the iPhone sometimes drops for a while. Keep the last exact reading
 # (and when it was taken) so the app shows "73% at 3:41 PM" instead of HFP's 20%-step guess.
 BATTERY_FILE = os.path.expanduser("~/.cache/phonelink/battery.json")
-try:
-    with open(BATTERY_FILE) as _f:
-        last_battery = json.load(_f)
-except (OSError, ValueError):
-    last_battery = None
+last_battery = load_json(BATTERY_FILE, None)
 
 
 MEDIA_FILE = os.path.expanduser("~/.cache/phonelink/last-media.json")
 _media_saved = 0.0
-try:
-    with open(MEDIA_FILE) as _f:
-        state["last_media"] = json.load(_f)
-except (OSError, ValueError):
-    pass
+state["last_media"] = load_json(MEDIA_FILE, None)
 
 
 # Notifications the iPhone cleared (read on the phone, or pulled by the app once seen elsewhere) vanish from tetherd's
@@ -81,11 +88,7 @@ CLEARED_KEEP = 24 * 3600
 CLEARED_MAX = 200
 TETHERD_SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "tether/tetherd.sock")
 live_notifications = {}  # uid -> notification, this ANCS session (uids start over with each session)
-try:
-    with open(CLEARED_FILE) as _f:
-        cleared_notifications = json.load(_f)
-except (OSError, ValueError):
-    cleared_notifications = []
+cleared_notifications = load_json(CLEARED_FILE, [])
 
 
 def notification_key(n):
@@ -138,10 +141,7 @@ def watch_notifications():
                         changed = note_notification_event(event, live_notifications, cleared_notifications, time.time())
                         data = json.dumps(cleared_notifications) if changed else None
                     if data is not None:
-                        os.makedirs(os.path.dirname(CLEARED_FILE), exist_ok=True)
-                        with open(CLEARED_FILE + ".tmp", "w") as f:
-                            f.write(data)
-                        os.replace(CLEARED_FILE + ".tmp", CLEARED_FILE)
+                        write_atomic(CLEARED_FILE, data)
         except OSError:
             pass
         time.sleep(10)
@@ -156,10 +156,7 @@ def remember_media():
     if time.time() - _media_saved > 30:
         _media_saved = time.time()
         try:
-            os.makedirs(os.path.dirname(MEDIA_FILE), exist_ok=True)
-            with open(MEDIA_FILE + ".tmp", "w") as f:
-                json.dump(state["last_media"], f)
-            os.replace(MEDIA_FILE + ".tmp", MEDIA_FILE)
+            write_atomic(MEDIA_FILE, json.dumps(state["last_media"]))
         except OSError:
             pass
 
@@ -170,10 +167,7 @@ def remember_battery(value):
         return
     last_battery = {"value": value, "at": int(time.time())}
     try:
-        os.makedirs(os.path.dirname(BATTERY_FILE), exist_ok=True)
-        with open(BATTERY_FILE + ".tmp", "w") as f:
-            json.dump(last_battery, f)
-        os.replace(BATTERY_FILE + ".tmp", BATTERY_FILE)
+        write_atomic(BATTERY_FILE, json.dumps(last_battery))
     except OSError:
         pass
 photos = {"tel": {}, "name": {}}  # last 10 digits / lowercase name -> file name in PHOTO_DIR
@@ -393,11 +387,7 @@ def pull_phonebook(path):
 
 def load_photo_index():
     for name, target in (("index.json", photos), ("details.json", details)):
-        try:
-            with open(os.path.join(PHOTO_DIR, name)) as f:
-                target.update(json.load(f))
-        except (OSError, ValueError):
-            pass
+        target.update(load_json(os.path.join(PHOTO_DIR, name), {}))
 
 
 def sync_photos():
@@ -449,10 +439,8 @@ FOCUS_MAX_HOURS = 16  # a missed "Focus off" run must not mute PC alerts forever
 
 
 def focus():
-    try:
-        with open(FOCUS_FILE) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
+    data = load_json(FOCUS_FILE, None)
+    if data is None:
         return {"on": False}
     if data.get("on") and time.time() - data.get("since", 0) > FOCUS_MAX_HOURS * 3600:
         data["on"] = False
@@ -633,11 +621,7 @@ class Handler(BaseHTTPRequestHandler):
                 recent = [c for c in cleared_notifications if time.time() - c.get("cleared_at", 0) < CLEARED_KEEP]
             return self.reply(200, recent)
         if self.path == "/groups":  # member numbers per named group (Tether's groups.json) for group avatars
-            try:
-                with open(os.path.expanduser("~/.config/tether/groups.json")) as f:
-                    return self.reply(200, json.load(f))
-            except (OSError, ValueError):
-                return self.reply(200, {})
+            return self.reply(200, load_json(os.path.expanduser("~/.config/tether/groups.json"), {}))
         if self.path != "/status":
             return self.reply(404, {"error": "not found"})
         with lock:
