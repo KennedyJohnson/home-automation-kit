@@ -251,7 +251,7 @@ def main():
         return
 
     from PySide6.QtCore import QRectF, Qt, QTimer
-    from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap
+    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
     app = QApplication(sys.argv)
