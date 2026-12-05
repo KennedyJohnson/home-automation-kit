@@ -18,7 +18,7 @@ interface Props {
 	rows: HomeRow[];
 	active: boolean;
 	onActivate: (rowId: string, item: TileModel) => void;
-	/** today's nature photo from the Pi (blob URL), shown behind the top shelf */
+	/** today's nature photo from the Pi (blob URL), shown behind the rows */
 	photo?: {url: string; by: string} | null;
 }
 

@@ -26,7 +26,6 @@ export const FONT = {
 	family: '"Inter Variable", "LG Smart UI", "Helvetica Neue", Arial, sans-serif',
 	tileLabel: 18,
 	homeTileLabel: 25,
-	shelfTitle: 76,
 	homeMonogram: 44,
 	settingsTitle: 40,
 	settingsTab: 26,
