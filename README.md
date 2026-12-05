@@ -1,12 +1,10 @@
 # home-automation-kit
 
-This is a generalized copy of my own home setup, split into pieces you can set up on your own. Basically I wanted my lights, thermostat, lock, TV, phone and PC to work together without a cloud account or a subscription, so I built it around a small Raspberry Pi and wrote the rest as I needed it. Everything here runs on your own network.
+A generalized copy of my own home setup: lights, plugs, thermostat, lock, TV, phone and PC working together around a small Raspberry Pi, with no cloud account or subscription. Everything runs on your own network, and each folder is a piece you can set up on its own.
 
-Here's a quick video of what it looks like running (the dashboard, phone, TV and PC app all use demo data):
+Demo (dashboard, phone, TV and PC app, all with demo data):
 
 https://github.com/user-attachments/assets/0eea2352-f549-412e-aa2e-8eaeaa97480e
-
-Each folder is one piece. Most of them work on their own, but a few depend on the Pi hub.
 
 | Folder | What it does | Needs the Pi hub? |
 |---|---|---|
@@ -19,9 +17,9 @@ Each folder is one piece. Most of them work on their own, but a few depend on th
 | [desktop-app](desktop-app) | The tray app for the PC side of phone-link, for Windows and Linux | Yes |
 | [privacy](privacy) | Pi-hole for network-wide ad and tracker blocking, and a local LLM so private stuff stays on your machine | No |
 
-## What I used
+## Tested hardware
 
-This is the hardware it was built and tested on. Other hardware will probably work, but these are the models I know work.
+Other hardware will probably work; these are known to.
 
 | Piece | Hardware |
 |---|---|
@@ -33,25 +31,13 @@ This is the hardware it was built and tested on. Other hardware will probably wo
 | Phone | iPhone (iOS Shortcuts, Bluetooth for phone-link) |
 | PC | Desktop with an RTX 3070 (8 GB), dual booting Kubuntu (KDE Plasma 6, Wayland) and Windows 11 |
 
-## Using Claude Code to set it up
+## Setting it up
 
-I built most of this with [Claude Code](https://claude.com/claude-code), and it's the easiest way to adapt it to your own stuff. Clone the repo, open Claude Code in it, and tell it what you have. The repo has a [CLAUDE.md](CLAUDE.md) that tells it how the pieces fit together and to ask before anything that needs your password.
+The easiest way is an AI coding agent (OpenCode, Claude Code, Codex, Cursor...): clone the repo, open the agent in it, and tell it what you have, e.g. "I have a Raspberry Pi 4, two Kasa plugs and a Govee strip. Walk me through pi-hub and tell me what I'd need to change." The [AGENTS.md](AGENTS.md) tells it how the pieces fit and to ask before anything that needs your password. Each folder's README has setup steps and more prompts.
 
-Some prompts to start with:
-
-- "I have a Raspberry Pi 4, two Kasa plugs and a Govee strip. Walk me through setting up pi-hub and tell me what I'd need to change."
-- "Help me fill in pi-hub/config.yaml. Here's what the Kasa app shows for my devices: ..."
-- "I don't have SmartRent. Take it out of the config and make sure nothing breaks."
-- "Walk me through phone-shortcuts step by step and check my Pi answers before each one."
-- "I have a Samsung TV instead of LG. What would it take to make the remote page work?"
-
-Every folder's README has a few more prompts for that piece.
-
-## Before you start
-
-- Give the Pi, the TV, the frame and every smart plug a reserved IP in your router. A lot of things break when an IP changes.
-- Nothing here needs a port forward. For access away from home I use [Tailscale](https://tailscale.com).
-- Secrets (tokens, passwords, keys) never go in the repo. They live in `secrets.env` on the Pi, which is gitignored. If you fork this, keep it that way.
+- Give the Pi, the TV, the frame and every smart plug a reserved IP in your router.
+- Nothing needs a port forward. For access away from home, use [Tailscale](https://tailscale.com).
+- Secrets live in `secrets.env` on the Pi (gitignored), never in the repo.
 
 ## License
 
