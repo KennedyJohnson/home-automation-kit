@@ -49,6 +49,10 @@ Runs a coding model on your own GPU with [llama.cpp](https://github.com/ggml-org
 - An NVIDIA GPU with 8 GB or more. Tested on an **RTX 3070 (8 GB)** with 32 GB of system RAM.
 - A mixture-of-experts model in GGUF format. I use a Qwen 35B-A3B distill at about 3.4 bits per weight (about 15 GB). With all the expert weights kept in system RAM it only uses about 3.6 GB of VRAM, reads prompts at about 570 tokens/s and writes code at about 30 tokens/s.
 
+### What I tried and did not switch to
+
+- **A reasoning-compressed finetune** (Swift-Qwen4-35B-A3B, same size and quant). On five checked prompts it matched the base model 5/5, used about 24% fewer output tokens for the same answers (1086 vs 1433), and ran at the same speed per token (45.4 vs 47.2 tokens/s on identical flags). Fewer tokens helps on long reasoning chains, but it is not worth swapping a working model for, and the base model here is uncensored.
+
 ### Setup
 
 1. Download a llama.cpp CUDA release from [its GitHub releases](https://github.com/ggml-org/llama.cpp/releases), plus the matching cudart pack, and unpack both under `~/.local/opt/llama.cpp/<build>/`.
