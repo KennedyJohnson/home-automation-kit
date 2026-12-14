@@ -50,4 +50,4 @@ Similar tools: [Home Assistant](https://www.home-assistant.io/) covers much of t
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The LG launcher is a fork of an MIT project and keeps its own license and notices in [lg-tv/launcher](lg-tv/launcher). The fonts in `pi-hub/homeauto/fonts` are under the SIL Open Font License.
+MIT, see [LICENSE](LICENSE). The LG launcher is a fork of an MIT project and keeps its own license and notices in [lg-tv/launcher](lg-tv/launcher). The fonts in `pi-hub/homeauto/fonts` are under the SIL Open Font License, see [fonts/OFL.txt](pi-hub/homeauto/fonts/OFL.txt).
