@@ -39,6 +39,15 @@ The easiest way is an AI coding agent (OpenCode, Claude Code, Codex, Cursor...):
 - Nothing needs a port forward. For access away from home, use [Tailscale](https://tailscale.com).
 - Secrets live in `secrets.env` on the Pi (gitignored), never in the repo.
 
+## Built with
+
+- [Python 3](https://www.python.org/) and [aiohttp](https://docs.aiohttp.org/en/stable/) for the hub and its API.
+- [python-kasa](https://github.com/python-kasa/python-kasa) for Kasa lights and plugs, [tinytuya](https://github.com/jasonacox/tinytuya) for Tuya devices, [smartrent-py](https://pypi.org/project/smartrent-py/) for SmartRent, and [astral](https://github.com/sffjunkie/astral) for sunrise/sunset schedules.
+- [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) and the [webOS TV SDK](https://webostv.developer.lge.com/) for the LG launcher, which is built with [Preact](https://preactjs.com/) and [Vite](https://vitejs.dev/).
+- Android kiosk mode on the wall frame (see the [Android developer docs](https://developer.android.com/)).
+
+Similar tools: [Home Assistant](https://www.home-assistant.io/) covers much of the same ground if you'd rather run an existing hub.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The LG launcher is a fork of an MIT project and keeps its own license and notices in [lg-tv/launcher](lg-tv/launcher). The fonts in `pi-hub/homeauto/fonts` are under the SIL Open Font License.
