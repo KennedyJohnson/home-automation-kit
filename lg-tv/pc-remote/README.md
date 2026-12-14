@@ -5,9 +5,11 @@ input. Point, click, right-click and scroll reach the PC over your LAN. No dongl
 no root, no extra remote, and no HDMI-CEC tricks.
 
 The app shows the HDMI picture in a full-screen `<video>` (`ext://hdmi:N`) with a
-transparent overlay that captures the remote's pointer. Each move is sent to the
+transparent overlay that captures the remote's pointer. It sends the difference
+between pointer samples to the
 [phone-trackpad service](../../desktop-app/phone-trackpad) on the PC, which moves
-the real pointer with `ydotool`.
+the real pointer with `ydotool` — relative moves work on any compositor, with any
+display layout and scaling.
 
 ## What you need
 
@@ -24,18 +26,8 @@ Follow [desktop-app/phone-trackpad](../../desktop-app/phone-trackpad): install
 `ydotool`, install the `mouse` user service, and note the token from
 `~/.config/homeauto/mouse_token`.
 
-Then tell the service which desktop display the TV is:
-
-```bash
-kscreen-doctor -j | grep '"name"'          # find the output, e.g. HDMI-A-1
-MOUSE_SCREEN=HDMI-A-1 systemctl --user restart mouse
-```
-
-`MOUSE_SCREEN` defaults to `HDMI-A-1`. If the TV is a second screen placed to the
-right or below, the service uses that output's own rectangle, so 0..1 from the TV
-lands on the TV's desktop, not on the whole desktop. The layout is cached for 5
-seconds and re-read from `kscreen-doctor`, so rearranging displays takes effect
-on its own.
+Put the mouse on the TV: the pointer follows it, so the TV's desktop area gets
+the cursor. Nothing else to configure.
 
 Check it from the PC: `curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <token>" http://127.0.0.1:8791/api/ping`
 
@@ -80,7 +72,7 @@ Roll the wheel to scroll.
 
 | Input | Does |
 |---|---|
-| Pointer move | absolute move on the PC display named by `MOUSE_SCREEN` |
+| Pointer move | move the PC pointer |
 | OK / click | left click |
 | Hold OK ~0.55 s, or Green | right click |
 | Wheel | scroll |
@@ -123,12 +115,14 @@ extend it; see [../README.md](../README.md#keep-developer-mode-alive).
 
 | TV app call | PC endpoint |
 |---|---|
-| pointer (once per animation frame) | `POST /api/abs {x, y}` with x/y 0..1 |
+| pointer (once per animation frame) | `POST /api/move {dx, dy}` with pixel deltas, capped at ±80 |
 | click / long press / Green | `POST /api/click {button: "left"\|"right"}` |
 | wheel | `POST /api/scroll {dy}` |
 
 The server answers CORS preflight so the TV's own origin can POST, and still
-requires the token on every call. The app never uses `/api/key`; Back is handled
+requires the token on every call. The first pointer sample only anchors the
+position; from then on each animation frame sends the delta since the last one,
+with the remainder carried over so slow movement is not lost. The app never uses `/api/key`; Back is handled
 locally so it only closes Settings.
 
 ## Tests

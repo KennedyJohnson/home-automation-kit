@@ -1,8 +1,13 @@
-/* Magic Remote pointer -> absolute moves, clicks, long-press right click and wheel.
+/* Magic Remote pointer -> relative moves, clicks, long-press right click and wheel.
+   The remote reports where it points on screen; the PC gets the difference between samples, so
+   it works with any compositor (no absolute-pointer device or display geometry needed).
    Moves are coalesced to the latest position and sent at most once per animation frame. */
 (function (root) {
   var LONG_MS = 550;
   var SLOP = 24;
+  var SPEED_X = 1920;   // PC pixels for a full sweep across the picture
+  var SPEED_Y = 1080;
+  var MAX_STEP = 80;    // the server's per-event clamp
 
   function attachPointer(overlay, bridge, isActive) {
     var pending = null;
@@ -12,6 +17,9 @@
     var pressY = 0;
     var didRight = false;
     var swallow = false;
+    var last = null;
+    var restX = 0;
+    var restY = 0;
 
     function size() {
       var box = overlay.getBoundingClientRect();
@@ -33,6 +41,12 @@
       pending = null;
     }
 
+    function reset() {
+      last = null;
+      restX = 0;
+      restY = 0;
+    }
+
     function flushMove() {
       if (!pending) return;
       var at = pending;
@@ -41,7 +55,22 @@
         cancelAnimationFrame(raf);
         raf = 0;
       }
-      bridge.abs(at.x, at.y);
+      if (!last) {           // the first sample only anchors, so the pointer never jumps
+        last = at;
+        return;
+      }
+      restX += (at.x - last.x) * SPEED_X;
+      restY += (at.y - last.y) * SPEED_Y;
+      last = at;
+      var dx = Math.round(restX);
+      var dy = Math.round(restY);
+      restX -= dx;
+      restY -= dy;
+      if (dx > MAX_STEP) dx = MAX_STEP;
+      if (dx < -MAX_STEP) dx = -MAX_STEP;
+      if (dy > MAX_STEP) dy = MAX_STEP;
+      if (dy < -MAX_STEP) dy = -MAX_STEP;
+      if (dx || dy) bridge.move(dx, dy);
     }
 
     function clearPressTimer() {
@@ -52,7 +81,10 @@
     }
 
     function onMove(ev) {
-      if (!isActive()) return;
+      if (!isActive()) {
+        reset();
+        return;
+      }
       var box = size();
       var x = (ev.clientX || 0) - box.left;
       var y = (ev.clientY || 0) - box.top;
@@ -67,6 +99,7 @@
         raf = 0;
         if (!isActive()) {
           pending = null;
+          reset();
           return;
         }
         flushMove();
@@ -142,6 +175,7 @@
       release: function () {
         clearPressTimer();
         cancelFrame();
+        reset();
       },
       rightClick: function () {
         if (!isActive()) return;

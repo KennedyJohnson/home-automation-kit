@@ -61,8 +61,8 @@
 
     return {
       configure: configure,
-      abs: function (x, y) {
-        return post("/api/abs", { x: x, y: y });
+      move: function (dx, dy) {
+        return post("/api/move", { dx: dx, dy: dy });
       },
       click: function (button) {
         return post("/api/click", { button: button || "left" });

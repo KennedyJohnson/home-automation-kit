@@ -242,25 +242,26 @@ async function run() {
     {
       const { context, page } = await openConfigured(browser, base);
 
-      await page.mouse.move(480, 270);
-      await waitForCall(page, "/api/abs");
+      await page.mouse.move(480, 270);   // first sample only anchors the pointer
+      await page.mouse.move(510, 300);
+      await waitForCall(page, "/api/move");
       let calls = await callsOf(page);
-      const abs = calls.filter((call) => call.url.indexOf("/api/abs") >= 0);
-      await check("mousemove sends normalized coords to /api/abs", () => {
-        assert.ok(abs.length >= 1, "no /api/abs call");
-        const body = expectBody(abs[abs.length - 1]);
-        assert.ok(Math.abs(body.x - 0.25) < 0.01, "x " + body.x);
-        assert.ok(Math.abs(body.y - 0.25) < 0.01, "y " + body.y);
-        assert.strictEqual(abs[abs.length - 1].url, "http://" + HOST + "/api/abs");
-        assert.strictEqual(abs[abs.length - 1].method, "POST");
+      const moves = calls.filter((call) => call.url.indexOf("/api/move") >= 0);
+      await check("mousemove sends relative deltas to /api/move", () => {
+        assert.ok(moves.length >= 1, "no /api/move call");
+        const body = expectBody(moves[moves.length - 1]);
+        assert.ok(Math.abs(body.dx - 30) < 2, "dx " + body.dx);
+        assert.ok(Math.abs(body.dy - 30) < 2, "dy " + body.dy);
+        assert.strictEqual(moves[moves.length - 1].url, "http://" + HOST + "/api/move");
+        assert.strictEqual(moves[moves.length - 1].method, "POST");
       });
 
       await check("the token travels in the Authorization header", () => {
-        const body = expectBody(abs[abs.length - 1]);
-        assert.ok(body.x !== undefined);
-        assert.strictEqual(abs[abs.length - 1].headers.Authorization, "Bearer " + TOKEN);
-        assert.strictEqual(abs[abs.length - 1].headers["Content-Type"], "application/json");
-        assert.ok(abs[abs.length - 1].url.indexOf("://" + HOST) > 0);
+        const body = expectBody(moves[moves.length - 1]);
+        assert.ok(body.dx !== undefined);
+        assert.strictEqual(moves[moves.length - 1].headers.Authorization, "Bearer " + TOKEN);
+        assert.strictEqual(moves[moves.length - 1].headers["Content-Type"], "application/json");
+        assert.ok(moves[moves.length - 1].url.indexOf("://" + HOST) > 0);
       });
 
       const before = (await callsOf(page)).length;
@@ -276,11 +277,11 @@ async function run() {
         }
       });
       await page.waitForTimeout(250);
-      const coalesced = (await callsOf(page)).slice(before).filter((call) => call.url.indexOf("/api/abs") >= 0);
+      const coalesced = (await callsOf(page)).slice(before).filter((call) => call.url.indexOf("/api/move") >= 0);
       await check("moves coalesce to one request per animation frame", () => {
         assert.strictEqual(coalesced.length, 1, "sent " + coalesced.length + " moves for 30 events");
         const body = expectBody(coalesced[0]);
-        assert.ok(body.x > 0.9, "latest position wins, got x " + body.x);
+        assert.strictEqual(body.dx, 80, "one clamped step for the whole sweep, got dx " + body.dx);
       });
 
       const leftBefore = (await callsOf(page)).filter((call) => call.url.indexOf("/api/click") >= 0 && expectBody(call).button === "left").length;
@@ -336,6 +337,7 @@ async function run() {
     {
       const { context, page } = await openConfigured(browser, base);
       await page.evaluate(() => { window.__fail = true; });
+      await page.mouse.move(150, 150);   // one sample to anchor
       await page.mouse.move(300, 300);
       await page.waitForFunction(() => document.getElementById("status").textContent.indexOf("Couldn't reach") >= 0, null, { timeout: 5000 });
       await check("a failed request shows the offline banner", async () => {
@@ -346,6 +348,7 @@ async function run() {
 
       await page.evaluate(() => { window.__fail = false; });
       await page.mouse.move(310, 310);
+      await page.mouse.move(340, 340);
       await page.waitForFunction(
         () => document.getElementById("status").textContent.indexOf("Couldn't reach") < 0,
         null,

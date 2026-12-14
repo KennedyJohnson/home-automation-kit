@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Phone or TV pointer for the PC: serves a full-screen touchpad and drives ydotool.
+"""Phone trackpad for the PC pointer: serves a full-screen touchpad and drives ydotool.
 
-Open http://<PC-IP>:8791/mouse on a phone, or point the LG TV app (lg-tv/pc-remote) at the same
-API to use the Magic Remote as an absolute pointer over HDMI.
+A phone is the pointer: open http://<PC-IP>:8791/mouse. The LG TV app (lg-tv/pc-remote) drives the
+same API with relative moves, so the Magic Remote works over HDMI without extra hardware.
 
 - Only stdlib. LAN and Tailscale listen on 0.0.0.0:8791.
 - Every /api call needs the token: `Authorization: Bearer <token>` or `X-Mouse-Token: <token>`.
   Created at ~/.config/homeauto/mouse_token (32 hex, mode 600) on first run. MOUSE_TOKEN overrides it.
 - ydotoold does the work (`ydotool mousemove|click|key`), so no root here.
-- Relative moves (/api/move) are pixels. Absolute moves (/api/abs) take x/y as 0..1 inside the display
-  named by MOUSE_SCREEN (default HDMI-A-1), read from `kscreen-doctor -j` and cached for a few seconds.
 - CORS is open for the TV app; the token is still required on every call.
 - --dry-run (or MOUSE_DRY_RUN=1) prints the argv instead of touching the desktop.
 """
@@ -31,17 +29,15 @@ UI_FILE = Path(__file__).with_name("mouse.html")
 MAX_BODY = 4096
 MAX_MOVE = 80  # pixels per event; a phone drag is sent as many small steps
 MAX_SCROLL = 20  # wheel notches per event
-DEFAULT_SCREEN = "HDMI-A-1"  # MOUSE_SCREEN overrides it
-GEOMETRY_TTL = 5.0  # seconds; the display layout rarely changes
-FALLBACK_GEOMETRY = {"x": 0, "y": 0, "width": 1920, "height": 1080}
+
+BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}  # 0x40 down | 0x80 up
+# The LG TV app runs from its own origin (file:// or app://) and calls this API cross-origin.
 CORS_HEADERS = (
     ("Access-Control-Allow-Origin", "*"),
     ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
-    ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
+    ("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mouse-Token"),
     ("Access-Control-Max-Age", "600"),
 )
-
-BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}  # 0x40 down | 0x80 up
 # Linux input key codes (KEY_*), not X keysyms.
 KEYS = {
     "enter": 28,
@@ -132,115 +128,9 @@ def as_int(value):
     return int(round(value))
 
 
-def as_unit(value):
-    """A finite number clamped to 0..1 for normalized pointer coordinates."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("number expected")
-    if value != value or value in (float("inf"), float("-inf")):
-        raise ValueError("number expected")
-    return min(1.0, max(0.0, float(value)))
-
-
 def build_move(dx, dy):
     dx, dy = clamp(as_int(dx), MAX_MOVE), clamp(as_int(dy), MAX_MOVE)
     return ["ydotool", "mousemove", "-x", str(dx), "-y", str(dy)]
-
-
-def build_abs(x, y, geom):
-    """Absolute move to x/y (0..1) inside one display's desktop rectangle.
-
-    geom comes from kscreen-doctor: {"x": left, "y": top, "width": w, "height": h}.
-    The TV maps its pointer over the HDMI picture, so 0..1 of that picture becomes the output rect.
-    """
-    left, top = int(geom["x"]), int(geom["y"])
-    width, height = int(geom["width"]), int(geom["height"])
-    if width <= 0 or height <= 0:
-        raise ValueError("bad display geometry")
-    px = left + int(round(as_unit(x) * (width - 1)))
-    py = top + int(round(as_unit(y) * (height - 1)))
-    px = max(left, min(left + width - 1, px))
-    py = max(top, min(top + height - 1, py))
-    return ["ydotool", "mousemove", "-a", "-x", str(px), "-y", str(py)]
-
-
-def find_geometry(data, name):
-    """The named output's rectangle from `kscreen-doctor -j`, or None."""
-    outputs = data.get("outputs") if isinstance(data, dict) else None
-    for output in outputs or []:
-        if not isinstance(output, dict) or str(output.get("name")) != name:
-            continue
-        pos, size = output.get("pos") or {}, output.get("size") or {}
-        try:
-            geom = {
-                "x": int(pos.get("x")),
-                "y": int(pos.get("y")),
-                "width": int(size.get("width")),
-                "height": int(size.get("height")),
-            }
-        except (TypeError, ValueError):
-            return None
-        return geom if geom["width"] > 0 and geom["height"] > 0 else None
-    return None
-
-
-def whole_screen(data):
-    """The desktop's total rectangle, used when the configured output is missing."""
-    size = ((data.get("screen") or {}).get("currentSize") or {}) if isinstance(data, dict) else {}
-    try:
-        geom = {"x": 0, "y": 0, "width": int(size.get("width")), "height": int(size.get("height"))}
-    except (TypeError, ValueError):
-        return None
-    return geom if geom["width"] > 0 and geom["height"] > 0 else None
-
-
-def read_kscreen():
-    """Parse `kscreen-doctor -j`; None if the tool is missing or its output is unusable."""
-    try:
-        proc = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if proc.returncode != 0:
-        return None
-    try:
-        return json.loads(proc.stdout)
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return None
-
-
-class GeometryCache:
-    """Target display rectangle, refreshed at most every GEOMETRY_TTL seconds."""
-
-    def __init__(self, name=None, ttl=GEOMETRY_TTL, source=read_kscreen):
-        self.name = name or os.environ.get("MOUSE_SCREEN") or DEFAULT_SCREEN
-        self.ttl = float(ttl)
-        self.source = source
-        self.lock = threading.Lock()
-        self.at = 0.0
-        self.geom = None
-        self.warned = False
-
-    def get(self, now=None):
-        now = time.monotonic() if now is None else now
-        with self.lock:
-            if self.geom is not None and now - self.at < self.ttl:
-                return self.geom
-            data = self.source()
-            geom = find_geometry(data, self.name) if data else None
-            if geom is None and data:
-                geom = whole_screen(data)
-                if geom is not None:
-                    self.warn_once(f"output {self.name} not in kscreen-doctor; using the whole desktop")
-            if geom is None:
-                self.warn_once("kscreen-doctor unavailable; assuming a 1920x1080 display at 0,0")
-                geom = self.geom or dict(FALLBACK_GEOMETRY)
-            self.geom, self.at = geom, now
-            return geom
-
-    def warn_once(self, text):
-        if self.warned:
-            return
-        self.warned = True
-        print(f"mouse: {text}", file=sys.stderr, flush=True)
 
 
 def build_click(button):
@@ -285,10 +175,6 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- responses -------------------------------------------------------------------------------
 
-    def send_cors(self):
-        for name, value in CORS_HEADERS:
-            self.send_header(name, value)
-
     def send_json(self, code, payload):
         body = json.dumps(payload).encode()
         self.send_response(code)
@@ -296,15 +182,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_cors()
+        for name, value in CORS_HEADERS:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
-
-    def send_preflight(self):
-        self.send_response(204)
-        self.send_header("Content-Length", "0")
-        self.send_cors()
-        self.end_headers()
 
     def send_page(self):
         try:
@@ -347,8 +228,12 @@ class Handler(BaseHTTPRequestHandler):
     # -- routing ---------------------------------------------------------------------------------
 
     def do_OPTIONS(self):
-        # CORS preflight from the TV app: no token, no body, no side effects.
-        self.send_preflight()
+        # The TV app sends application/json with an Authorization header, so the browser preflights.
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        for name, value in CORS_HEADERS:
+            self.send_header(name, value)
+        self.end_headers()
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -357,7 +242,6 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
-            self.send_cors()
             self.end_headers()
         elif path == "/api/ping":
             if not self.authed():
@@ -400,8 +284,6 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self, path, body):
         if path == "/api/move":
             return build_move(body.get("dx", 0), body.get("dy", 0))
-        if path == "/api/abs":
-            return build_abs(body.get("x"), body.get("y"), self.server.geometry.get())
         if path == "/api/click":
             return build_click(body.get("button", "left"))
         if path == "/api/scroll":
@@ -426,32 +308,24 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{time.strftime('%H:%M:%S')} {text}", file=sys.stderr, flush=True)
 
 
-def make_server(port=PORT, token=None, dry_run=False, rate=240.0, burst=480.0, host=HOST, geometry=None):
+def make_server(port=PORT, token=None, dry_run=False, rate=240.0, burst=480.0, host=HOST):
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
     server.token = token or load_token()
     server.dry_run = dry_run or bool(os.environ.get("MOUSE_DRY_RUN"))
     server.limiter = Limiter(rate=rate, burst=burst)
-    server.geometry = geometry or GeometryCache()
     server.sent = []
     return server
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Phone or TV pointer for the PC (ydotool).")
+    parser = argparse.ArgumentParser(description="Phone trackpad for the PC pointer (ydotool).")
     parser.add_argument("--port", type=int, default=int(os.environ.get("MOUSE_PORT", PORT)))
-    parser.add_argument(
-        "--screen",
-        default=os.environ.get("MOUSE_SCREEN", DEFAULT_SCREEN),
-        help="output name for absolute moves (default HDMI-A-1, or MOUSE_SCREEN)",
-    )
     parser.add_argument("--dry-run", action="store_true", help="log the ydotool argv instead of running it")
     args = parser.parse_args()
-    server = make_server(
-        port=args.port, dry_run=args.dry_run, geometry=GeometryCache(name=args.screen)
-    )
+    server = make_server(port=args.port, dry_run=args.dry_run)
     print(
-        f"mouse on http://0.0.0.0:{args.port}/mouse (token {TOKEN_FILE}, abs on {args.screen}"
+        f"mouse on http://0.0.0.0:{args.port}/mouse (token {TOKEN_FILE}"
         f"{', dry run' if server.dry_run else ''})",
         file=sys.stderr,
         flush=True,

@@ -65,7 +65,7 @@ Only the main `API_TOKEN` can use the remote. The frame and TV tokens can't.
 
 ## PC Remote setup
 
-1. Install the [phone trackpad](../desktop-app/phone-trackpad) service on the PC and note its token. Set `MOUSE_SCREEN` to the output the TV is on (default `HDMI-A-1`).
+1. Install the [phone trackpad](../desktop-app/phone-trackpad) service on the PC and note its token.
 2. Package and install the app in Developer Mode, open **PC Remote**, and enter the PC's IP, the token and the HDMI input.
 3. Point, click and scroll from the Magic Remote. Red opens Settings, Back closes it.
 
