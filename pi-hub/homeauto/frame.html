@@ -154,10 +154,18 @@ body.night #calwrap:after { background:linear-gradient(to top, #121212, rgba(18,
   #next .cd b { font-size:42px; }
   #rem { left:auto; bottom:16px; max-width:52%; text-align:right; }  /* wide photo: reminders beside the steps, bottom right */
 }
-#login { position:fixed; top:0; left:0; right:0; bottom:0; background:var(--bg); padding:40px; display:none; }
-#login input { font-size:22px; width:70%; padding:10px; }
-#login button { font-size:22px; padding:10px 16px; }
-#loginmsg { color:var(--bad); min-height:1em; }
+#login { position:fixed; top:0; left:0; right:0; bottom:0; z-index:10001; background:var(--bg); padding:24px; display:none;
+  -webkit-align-items:center; align-items:center; -webkit-justify-content:center; justify-content:center; }
+.login-card { width:100%; max-width:430px; border:1.5px solid var(--line);
+  border-radius:14px; padding:24px 26px 20px; box-shadow:0 12px 32px rgba(0,0,0,.08); }
+.login-kicker { font-size:13px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--mute); margin-bottom:8px; }
+#login label { display:block; font:600 26px/1.15 Oswald, sans-serif; margin-bottom:4px; }
+.login-hint { margin:0 0 16px; font-size:15px; color:var(--sub); }
+.login-row { display:-webkit-flex; display:flex; }
+#login input { -webkit-flex:1; flex:1; min-width:0; font:400 19px Inter, sans-serif; padding:11px 12px;
+  border:1.5px solid var(--line); border-radius:8px; background:#fff; color:#111; margin-right:10px; }
+#login button { font:600 17px Inter, sans-serif; padding:11px 18px; border:0; border-radius:8px; background:var(--ink); color:var(--bg); cursor:pointer; }
+#loginmsg { color:var(--bad); min-height:1.2em; font-size:14px; margin:12px 0 0; }
 #detail { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,.45); display:none; }
 #card { position:absolute; top:70px; left:5%; right:5%; max-width:700px; margin:0 auto; max-height:82%; overflow-y:auto;
   background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:18px; padding:26px 30px; }
@@ -235,7 +243,13 @@ html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto
     <div id="fcsec" class="sec"><div id="fc"></div></div>
   </div>
 </div>
-<div id="login"><p>API token for this frame:</p><p id="loginmsg"></p><input id="tok" type="password"> <button id="save">Save</button></div>
+<div id="login"><div class="login-card">
+  <div class="login-kicker">Home frame</div>
+  <label for="tok">Connect to your Pi</label>
+  <p class="login-hint">Paste the 32-character API token for this frame.</p>
+  <div class="login-row"><input id="tok" type="password" autocomplete="off" spellcheck="false"> <button id="save">Save</button></div>
+  <p id="loginmsg"></p>
+</div></div>
 <div id="detail"><div id="card"></div></div>
 <div id="off"></div>
 <div id="dim"></div>
@@ -299,7 +313,7 @@ html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto
     x.send(body ? JSON.stringify(body) : null);
   }
 
-  function showLogin(msg) { stopTimers(); $("loginmsg").textContent = msg || ""; $("login").style.display = "block"; }
+  function showLogin(msg) { stopTimers(); $("loginmsg").textContent = msg || ""; $("login").style.display = "flex"; }
   $("save").onclick = function () {
     token = clean($("tok").value);
     if (!token) return;
