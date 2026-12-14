@@ -1,7 +1,8 @@
 # Phone trackpad for the PC pointer. Serves http://<PC-IP>:8791/mouse and moves the
-# pointer through ydotoold, so it runs as ken, not root.
-# Install: cp pc/mouse/mouse.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now mouse
-# Needs ydotoold running (pc/ydotoold.service, see docs/pc-linux-setup.md).
+# pointer through ydotoold, so it runs as your user, not root.
+# Absolute moves (for the LG TV app) target the display in MOUSE_SCREEN; HDMI-A-1 if unset.
+# Install: cp desktop-app/phone-trackpad/mouse.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now mouse
+# Needs ydotoold running (see your distro's ydotool package).
 [Unit]
 Description=Phone trackpad for the PC pointer
 After=graphical-session.target

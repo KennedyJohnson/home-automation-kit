@@ -1,0 +1,170 @@
+/* TV app: full-screen HDMI video, a transparent pointer-catching overlay and the settings card.
+   Chrome 79 safe: no `inset`, no flex `gap`, no `aspect-ratio`, no `:is()`. */
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: #000;
+  color: #f2f2f2;
+  font: 24px/1.4 -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#hdmi {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+#overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: none;
+}
+
+.status {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 14px 28px;
+  border-radius: 12px;
+  background: rgba(16, 16, 16, .88);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #f2f2f2;
+  text-align: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .4s;
+  z-index: 5;
+}
+.status[hidden] { display: none; }
+.status.fade { opacity: 0; }
+.status.ok { border-color: rgba(55, 214, 122, .55); }
+.status.warn { border-color: rgba(255, 193, 77, .6); color: #ffe1a8; }
+.status.error { border-color: rgba(255, 107, 107, .65); color: #ffc9c9; background: rgba(64, 12, 12, .9); }
+
+#settings {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .72);
+  z-index: 10;
+}
+#settings[hidden] { display: none; }
+
+.card {
+  width: 760px;
+  max-width: 86%;
+  max-height: 86%;
+  overflow: auto;
+  padding: 40px 48px 32px;
+  border-radius: 18px;
+  background: #131313;
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .6);
+}
+.card h1 {
+  margin: 0 0 10px;
+  font-size: 40px;
+  font-weight: 600;
+}
+.card .lead {
+  margin: 0 0 28px;
+  color: #b9b9b9;
+  font-size: 22px;
+}
+.card label,
+.card .label {
+  display: block;
+  margin: 22px 0 8px;
+  color: #b9b9b9;
+  font-size: 20px;
+  letter-spacing: .02em;
+}
+.card input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #1d1d1d;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 24px;
+}
+.card input:focus {
+  outline: 3px solid #6cc7ff;
+  outline-offset: 2px;
+}
+#hdmi-picks {
+  margin: 2px 0 6px;
+}
+#hdmi-picks button {
+  min-width: 128px;
+  margin: 0 12px 12px 0;
+  padding: 14px 20px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #202020;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 22px;
+}
+#hdmi-picks button.on {
+  background: #f2f2f2;
+  color: #111;
+  border-color: #f2f2f2;
+}
+.actions {
+  margin-top: 30px;
+}
+.actions button {
+  min-width: 160px;
+  margin-right: 16px;
+  padding: 14px 26px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #202020;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 22px;
+}
+.actions button.primary {
+  background: #f2f2f2;
+  color: #111;
+  border-color: #f2f2f2;
+  font-weight: 600;
+}
+.card button:focus {
+  outline: 3px solid #6cc7ff;
+  outline-offset: 2px;
+}
+.card .hint {
+  margin: 26px 0 0;
+  color: #8f8f8f;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.card .error {
+  margin: 18px 0 0;
+  color: #ff9d9d;
+  font-size: 20px;
+}
+.card .error[hidden] { display: none; }

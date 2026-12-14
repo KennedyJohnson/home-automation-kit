@@ -69,3 +69,5 @@ On Linux a text the iPhone sends no notification for still gets its own popup af
 ## Phone trackpad (Linux)
 
 [phone-trackpad](phone-trackpad) turns a phone browser into a mouse for the PC: drag to move, tap to click, two-finger scroll, plus click and key buttons. It runs locally through `ydotool`; see its README for setup, token and security notes.
+
+The same service also takes absolute positions from the [PC Remote TV app](../lg-tv/pc-remote), so an LG Magic Remote can drive the PC over HDMI with no extra hardware.

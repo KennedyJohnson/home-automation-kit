@@ -1,9 +1,10 @@
-# LG TV launcher and phone remote
+# LG TV launcher, phone remote and PC pointer
 
-Two things for an LG webOS TV:
+Three things for an LG webOS TV:
 
 1. **A custom home screen** (`launcher/`): an Apple TV style launcher with just the apps you use, your inputs, a clock and weather, and an optional row of home controls from the Pi. Sideloaded through LG Developer Mode, no root needed.
 2. **A remote page** on the [Pi hub](../pi-hub) (`/remote`): power, volume, mute, D-pad, inputs and apps from your phone or PC browser. Also turns the TV off when you leave home.
+3. **PC Remote** (`pc-remote/`): an app that shows the PC's HDMI input and turns the Magic Remote into a real mouse for that PC. No root and no extra hardware; needs the [phone trackpad](../desktop-app/phone-trackpad) service on the PC.
 
 The launcher is a fork of [webos-launcher](https://github.com/partridgeworks/webos-launcher) (MIT). See `launcher/README.md` and `launcher/THIRD_PARTY_NOTICES.md` for its own details.
 
@@ -61,6 +62,16 @@ The token changes if you turn Dev Mode off and back on, so redo step 1 then.
 4. Open `http://<pi-ip>:8765/remote` on your phone, paste the `API_TOKEN`, and Add to Home Screen.
 
 Only the main `API_TOKEN` can use the remote. The frame and TV tokens can't.
+
+## PC Remote setup
+
+1. Install the [phone trackpad](../desktop-app/phone-trackpad) service on the PC and note its token. Set `MOUSE_SCREEN` to the output the TV is on (default `HDMI-A-1`).
+2. Package and install the app in Developer Mode, open **PC Remote**, and enter the PC's IP, the token and the HDMI input.
+3. Point, click and scroll from the Magic Remote. Red opens Settings, Back closes it.
+
+Full steps, the webOS CLI commands and the picture-mode caveats are in
+[pc-remote/README.md](pc-remote/README.md). No extra hardware, no root, and no
+CEC workaround: the app captures the pointer and sends it to the PC.
 
 ## Other things I run on the TV
 

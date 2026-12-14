@@ -10,6 +10,7 @@ cd ~/Documents/Github/home-automation-kit
 python3 -m venv .venv && .venv/bin/pip install -r pi-hub/requirements.lock.txt   # only if .venv is missing; never system Python
 .venv/bin/python pi-hub/test_smoke.py && .venv/bin/python pi-hub/test_presence.py   # CI runs these; each prints "... OK"
 .venv/bin/python phone-link/test_infer_groups.py; .venv/bin/python phone-link/test_sync_read.py; .venv/bin/python desktop-app/linux/test_phone_tray.py; python3 desktop-app/phone-trackpad/test_mouse.py
+node lg-tv/pc-remote/test/ui.test.cjs   # headless TV app UI test; finds a global playwright
 cd lg-tv/launcher && npm ci && npm run build       # tsc --noEmit + vite
 ```
 - `phone-link/test_phoneinfo.py` needs `dbus` (Pi only). `npm run deploy` installs on a real TV: ask first.

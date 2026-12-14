@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/0eea2352-f549-412e-aa2e-8eaeaa97480e
 | [wall-frame-kiosk](wall-frame-kiosk) | Turns an old Skylight photo frame into a wall display for the dashboard | Yes |
 | [phone-shortcuts](phone-shortcuts) | Siri and iPhone Shortcuts to control everything, plus a home screen dashboard | Yes |
 | [presence](presence) | Automatic away and home mode based on whether your phone is on the Wi-Fi | Yes |
-| [lg-tv](lg-tv) | A custom home screen for LG webOS TVs and a TV remote page for your phone | The launcher works alone, the remote needs the hub |
+| [lg-tv](lg-tv) | A custom home screen for LG webOS TVs, a TV remote page for your phone, and Magic Remote pointer control for a PC over HDMI | The launcher and PC app work alone, the remote needs the hub |
 | [phone-link](phone-link) | iPhone texts, notifications, calls and music on a Linux or Windows PC, through the Pi over Bluetooth | Runs on the same Pi |
 | [desktop-app](desktop-app) | The tray app for the PC side of phone-link, plus a phone trackpad for the PC pointer | Yes |
 | [privacy](privacy) | Pi-hole for network-wide ad and tracker blocking, and a local LLM so private stuff stays on your machine | No |
