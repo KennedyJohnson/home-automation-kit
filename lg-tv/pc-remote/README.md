@@ -10,7 +10,8 @@ position (0..1 over the picture) to the
 [phone-trackpad service](../../desktop-app/phone-trackpad) on the PC, which places
 the cursor on the matching spot of the TV display through a uinput absolute
 pointer device. The cursor follows the remote exactly and clicks land where the
-remote points.
+remote points; on KDE the PC cursor is enlarged while the remote moves it (see
+the phone-trackpad `MOUSE_BIG_CURSOR`) so it is easy to see on the TV.
 
 ## What you need
 

@@ -102,6 +102,59 @@ class AbsTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class BigCursorTests(unittest.TestCase):
+    def make(self, original="20", enabled=True, size=64, idle=30.0):
+        calls = []
+        state = {"size": original}
+        def runner(cmd):
+            calls.append(cmd)
+            if cmd[0] == "kreadconfig6":
+                return 0, state["size"]
+            if cmd[0] == "kwriteconfig6":
+                state["size"] = cmd[-1]
+            return 0, ""
+        clock = [0.0]
+        cursor = mouse.BigCursor(size=size, idle=idle, runner=runner, clock=lambda: clock[0], enabled=enabled)
+        return cursor, calls, state, clock
+
+    def test_touch_boosts_then_restores_after_idle(self):
+        cursor, calls, state, clock = self.make()
+        cursor.touch()
+        self.assertEqual(state["size"], "64")
+        self.assertTrue(cursor.big)
+        self.assertIn(["kwriteconfig6", "--notify", "--file", "kcminputrc", "--group", "Mouse",
+                       "--key", "cursorSize", "64"], calls)
+        self.assertIn(["dbus-send", "--type=signal", "/KGlobalSettings"], calls)
+        count = len(calls)
+        clock[0] = 10
+        cursor.touch()
+        self.assertEqual(len(calls), count)  # already big: no more config writes
+        clock[0] = 41
+        cursor.maybe_restore()
+        self.assertEqual(state["size"], "20")
+        self.assertFalse(cursor.big)
+        clock[0] = 50
+        cursor.touch()
+        self.assertEqual(state["size"], "64")
+
+    def test_no_change_when_already_big_or_disabled(self):
+        cursor, calls, state, _ = self.make(original="96")
+        cursor.touch()
+        self.assertFalse(any(c[0] == "kwriteconfig6" for c in calls))
+        self.assertEqual(state["size"], "96")
+        cursor, calls, _, _ = self.make(enabled=False)
+        cursor.touch()
+        self.assertEqual(calls, [])
+        cursor, calls, _, _ = self.make(size=0)
+        cursor.touch()
+        self.assertEqual(calls, [])
+
+    def test_missing_kde_tools_are_ignored(self):
+        cursor = mouse.BigCursor(size=64, idle=30, runner=lambda cmd: (127, ""), enabled=True)
+        cursor.touch()
+        self.assertFalse(cursor.big)
+
+
 class AuthTests(unittest.TestCase):
     def headers(self, **values):
         message = email.message.Message()  # case-insensitive, like the real request headers

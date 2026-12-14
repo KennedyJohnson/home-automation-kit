@@ -51,6 +51,12 @@ permission `ydotool` needs) and reads the TV display's logical rectangle from
 If `/dev/uinput` cannot be opened the endpoint answers 503; relative moves and
 clicks keep working.
 
+On KDE, `/api/abs` also enlarges the cursor to `MOUSE_BIG_CURSOR` px (default
+64) while the TV remote is moving the pointer and restores the original size
+after `MOUSE_CURSOR_IDLE` seconds (default 45), so the pointer is easy to see on
+the TV. Set `MOUSE_BIG_CURSOR=0` to turn that off; it is a no-op without
+`kwriteconfig6`/`kreadconfig6`.
+
 ## Security
 
 - Every `/api/*` call needs the token; the HTML page is the only unauthenticated

@@ -46,6 +46,8 @@ DEFAULT_SCREEN = "HDMI-A-1"  # TV display for /api/abs; MOUSE_SCREEN overrides i
 GEOMETRY_TTL = 5.0            # seconds; the display layout rarely changes
 ABS_MAX = 65535               # uinput absolute axis range; compositors map it over the desktop
 FALLBACK_GEOMETRY = {"x": 0, "y": 0, "width": 1920, "height": 1080, "total_w": 1920, "total_h": 1080}
+BIG_CURSOR = 64        # px while the TV remote is moving the pointer; MOUSE_BIG_CURSOR=0 disables
+CURSOR_IDLE = 45.0     # seconds without a TV move before the cursor size is restored
 # Linux input key codes (KEY_*), not X keysyms.
 KEYS = {
     "enter": 28,
@@ -313,6 +315,84 @@ class GeometryCache:
             return geom
 
 
+def run_quiet(argv):
+    """Run a helper for BigCursor; returns (returncode, stdout)."""
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=5)
+        return proc.returncode, proc.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+class BigCursor:
+    """Temporarily enlarge the KDE cursor while the Magic Remote is in use.
+
+    KDE applies a cursor size change live when kcminputrc is written with --notify and
+    KGlobalSettings is signalled. Restores the original size after CURSOR_IDLE seconds.
+    """
+
+    def __init__(self, size=None, idle=None, runner=run_quiet, clock=time.monotonic, enabled=True):
+        if size is None:
+            size = os.environ.get("MOUSE_BIG_CURSOR", BIG_CURSOR)
+        if idle is None:
+            idle = os.environ.get("MOUSE_CURSOR_IDLE", CURSOR_IDLE)
+        self.size = int(size)
+        self.idle = float(idle)
+        self.runner = runner
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.enabled = enabled and self.size > 0
+        self.checked = False
+        self.original = 0
+        self.big = False
+        self.last = 0.0
+
+    def _apply(self, size):
+        self.runner([
+            "kwriteconfig6", "--notify", "--file", "kcminputrc",
+            "--group", "Mouse", "--key", "cursorSize", str(size),
+        ])
+        self.runner(["dbus-send", "--type=signal", "/KGlobalSettings"])
+
+    def touch(self):
+        if not self.enabled:
+            return
+        with self.lock:
+            self.last = self.clock()
+            if self.checked:
+                if not self.big:
+                    self._apply(self.size)
+                    self.big = True
+                return
+            self.checked = True
+            rc, out = self.runner(["kreadconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", "cursorSize"])
+            if rc != 0 or not out.isdigit():
+                return
+            self.original = int(out)
+            if self.original >= self.size:
+                return
+            self._apply(self.size)
+            self.big = True
+
+    def maybe_restore(self, now=None):
+        if not self.enabled:
+            return
+        now = self.clock() if now is None else now
+        with self.lock:
+            if self.big and now - self.last >= self.idle:
+                self._apply(self.original)
+                self.big = False
+
+    def start(self):
+        if not self.enabled:
+            return
+        def loop():
+            while True:
+                time.sleep(0.5)
+                self.maybe_restore()
+        threading.Thread(target=loop, name="big-cursor", daemon=True).start()
+
+
 def build_move(dx, dy):
     dx, dy = clamp(as_int(dx), MAX_MOVE), clamp(as_int(dy), MAX_MOVE)
     return ["ydotool", "mousemove", "-x", str(dx), "-y", str(dy)]
@@ -458,6 +538,7 @@ class Handler(BaseHTTPRequestHandler):
                     print(f"dry-run: abs {ax} {ay}", file=sys.stderr, flush=True)
                 else:
                     try:
+                        self.server.cursor.touch()
                         self.server.abs_pointer.move(ax, ay)
                     except OSError as exc:
                         print(f"abs pointer failed: {exc}", file=sys.stderr, flush=True)
@@ -516,7 +597,10 @@ def make_server(port=PORT, token=None, dry_run=False, rate=240.0, burst=480.0, h
     server.sent = []
     server.geometry = GeometryCache(source=geom_source)
     server.abs_pointer = AbsPointer()
+    server.cursor = BigCursor(enabled=not server.dry_run)
+    server.cursor.start()
     atexit.register(server.abs_pointer.close)
+    atexit.register(server.cursor.maybe_restore, float("inf"))
     return server
 
 
