@@ -29,6 +29,10 @@ Follow [desktop-app/phone-trackpad](../../desktop-app/phone-trackpad): install
 Put the mouse on the TV: the pointer follows it, so the TV's desktop area gets
 the cursor. Nothing else to configure.
 
+If the PC has a firewall, allow TCP 8791 from the TV's IP (for ufw:
+`sudo ufw allow from <tv-ip> to any port 8791 proto tcp`); otherwise the app hangs
+at "Connecting…".
+
 Check it from the PC: `curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <token>" http://127.0.0.1:8791/api/ping`
 
 ### 2. TV app
