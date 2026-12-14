@@ -70,6 +70,29 @@ Unlocking the door is only accepted over Tailscale or from the Pi itself, never 
 - `autodeploy.sh` + `autodeploy.timer`: the Pi checks your fork on GitHub every 5 minutes and deploys `pi-hub/` when it changes (smoke test first, ntfy alert if it fails). Needs a read-only deploy key and a clone at `~/home-automation-src`. Paths are at the top of the script.
 - `github-actions/deadman.yml`: copy it into `.github/workflows/` in your fork. The Pi posts a heartbeat every 10 minutes and this alerts you when it stops for 45 minutes. Needs `NTFY_TOPIC` and `NTFY_HEARTBEAT_TOPIC` as repo secrets.
 
+## Service supervision
+
+`home-automation.service` is already built to survive a bad day:
+
+- `Restart=always` and `RestartSec=10` bring the hub back after a crash; `WantedBy=multi-user.target` starts it at boot.
+- `StartLimitIntervalSec=600` + `StartLimitBurst=5` stop a crash loop after five starts in ten minutes instead of hammering the Pi.
+- `OnFailure=home-automation-alert.service` sends an ntfy alert when the service gives up. After fixing the cause, clear the counter and start it again:
+  ```bash
+  sudo systemctl reset-failed home-automation
+  sudo systemctl start home-automation
+  ```
+- `GET /health` answers `{"ok": true}` with no token, so a monitor can tell "process up" from "process listening and serving". Point a cron, a systemd timer, Tailscale, or your router's uptime check at `http://127.0.0.1:8765/health` on the Pi; keep it on the LAN or Tailscale, not the public internet.
+- `GET /status` (token) reports per-device state — the same data behind the dashboard's Pi health row — and is the quickest way to see one dead plug among working ones.
+
+## When a vendor API changes or a token expires
+
+- **Check the log first:** `journalctl -u home-automation -n 100` plus the ntfy "device stopped answering" alert name the driver and the exception.
+- **Tuya:** a re-pair or app reset rotates the local key. Re-run `python -m tinytuya wizard` and copy the fresh ids/keys into `tuya_devices.json`, then restart.
+- **Kasa:** a firmware update can change the LAN protocol. Run `.venv/bin/python -m kasa discover`, then bump `python-kasa` in `requirements.txt` (and the lock) if the devices answer but calls fail; run `test_smoke.py` before redeploying.
+- **SmartRent:** an expired session or a password/TFA change means re-running `setup_secrets.sh` (it rewrites `secrets.env` and the encrypted credential). The hub re-logs in on its own; a changed vendor endpoint needs a newer `smartrent-py`.
+- **LG TV:** pairing lives on the Pi (`~/lgtv/`), and the TV forgets clients after an update or a reset. Re-pair with `.venv/bin/python lgtv_pair.py <tv-ip>`; if the TV's IP moved, update `tv.host` in `config.yaml`.
+- **API/frame/TV tokens:** rotate with `openssl rand -hex 24`, put the new values in `secrets.env`, restart, then update the phone shortcuts, frame and TV app. The frame and TV tokens still cannot unlock the door.
+
 ## Testing
 
 ```bash
