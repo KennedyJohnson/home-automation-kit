@@ -129,6 +129,19 @@ position; from then on each animation frame sends the delta since the last one,
 with the remainder carried over so slow movement is not lost. The app never uses `/api/key`; Back is handled
 locally so it only closes Settings.
 
+## Known limits on KDE/Wayland
+
+- Moves are relative deltas. KWin applies pointer acceleration, so a step is not
+  exactly 1:1 (a −100 px move landed at −96 px), and the PC cursor starts at its
+  own position rather than under the TV pointer. The cursor can hit an edge of a
+  display while the remote still has room, which feels like an invisible wall.
+- A uinput absolute pointer device removes that: KWin maps `ABS_X` / `ABS_Y`
+  `0..65535` linearly over the whole logical desktop bounding box (measured:
+  `32768` → screen centre, `16384` → 25 %). Pointing at the TV's display needs its
+  logical rectangle (position and size divided by scale) from
+  `kscreen-doctor -j`. The app still sends relative moves; absolute positioning
+  is the next step.
+
 ## Tests
 
 No TV or PC service needed. The test serves the app locally, mocks `fetch`, and
