@@ -75,7 +75,7 @@ The token is created on first run at `~/.config/homeauto/mouse_token` (mode
 | Call | Body | Does |
 |---|---|---|
 | `GET /api/ping` | | health check |
-| `POST /api/move` | `{dx, dy}` | relative pixels, clamped to ±80 |
+| `POST /api/move` | `{dx, dy}` | relative pixels, clamped to ±360 |
 | `POST /api/click` | `{button}` | `left`, `right` or `middle` |
 | `POST /api/scroll` | `{dy}` | wheel notches, clamped to ±20 |
 | `POST /api/key` | `{key}` | `Enter`, `Escape`, `Backspace`, arrows, `Tab`... |

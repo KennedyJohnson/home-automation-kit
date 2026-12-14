@@ -103,6 +103,7 @@ async function openConfigured(browser, base) {
   await page.addInitScript(() => {
     window.__calls = [];
     window.__fail = false;
+    window.__delay = 0;
     window.fetch = function (url, opts) {
       opts = opts || {};
       (window.__calls = window.__calls || []).push({
@@ -112,7 +113,13 @@ async function openConfigured(browser, base) {
         body: opts.body || null
       });
       if (window.__fail) return Promise.reject(new TypeError("network down"));
-      return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true }); } });
+      const response = { ok: true, status: 200, json: function () { return Promise.resolve({ ok: true }); } };
+      if (window.__delay) {
+        return new Promise(function (resolve) {
+          setTimeout(function () { resolve(response); }, window.__delay);
+        });
+      }
+      return Promise.resolve(response);
     };
   });
   await page.goto(base + "/index.html");
@@ -264,10 +271,12 @@ async function run() {
         assert.ok(moves[moves.length - 1].url.indexOf("://" + HOST) > 0);
       });
 
+      await page.mouse.move(0, 540);   // anchor at the left edge
+      await page.waitForTimeout(60);
       const before = (await callsOf(page)).length;
       await page.evaluate(() => {
         const box = document.getElementById("overlay").getBoundingClientRect();
-        for (let i = 0; i < 30; i++) {
+        for (let i = 1; i <= 30; i++) {
           const ev = new MouseEvent("mousemove", {
             clientX: box.left + (box.width * i) / 30,
             clientY: box.top + box.height / 2,
@@ -276,13 +285,45 @@ async function run() {
           document.dispatchEvent(ev);
         }
       });
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(500);
       const coalesced = (await callsOf(page)).slice(before).filter((call) => call.url.indexOf("/api/move") >= 0);
-      await check("moves coalesce to one request per animation frame", () => {
-        assert.strictEqual(coalesced.length, 1, "sent " + coalesced.length + " moves for 30 events");
+      await check("a fast sweep is queued in full as steps the server accepts", () => {
+        assert.ok(coalesced.length >= 5 && coalesced.length <= 8, "sent " + coalesced.length + " moves for a 1920px sweep");
         const body = expectBody(coalesced[0]);
-        assert.strictEqual(body.dx, 80, "one clamped step for the whole sweep, got dx " + body.dx);
+        assert.ok(Math.abs(body.dx) <= 360, "step too big: " + body.dx);
+        let total = 0;
+        for (const call of coalesced) {
+          const step = expectBody(call);
+          assert.ok(Math.abs(step.dx) <= 360 && Math.abs(step.dy) <= 360, "step over the server clamp");
+          total += step.dx;
+        }
+        assert.ok(Math.abs(total - 1920) <= 70, "total dx " + total + " (expected about 1920)");
       });
+
+      // A click must not overtake the move queued before it.
+      await page.mouse.move(100, 100);   // anchor
+      await page.waitForTimeout(80);
+      const mark = (await callsOf(page)).length;
+      await page.evaluate(() => { window.__delay = 80; });
+      await page.evaluate(() => {
+        const box = document.getElementById("overlay").getBoundingClientRect();
+        const at = (type, x, y) => document.dispatchEvent(new MouseEvent(type, { clientX: box.left + x, clientY: box.top + y, button: 0, bubbles: true }));
+        at("mousemove", 140, 100);
+        at("mousedown", 140, 100);
+        at("mouseup", 140, 100);
+      });
+      await page.waitForTimeout(30);
+      const early = (await callsOf(page)).slice(mark).filter((call) => call.url.indexOf("/api/") >= 0);
+      await page.waitForTimeout(350);
+      const ordered = (await callsOf(page)).slice(mark).filter((call) => call.url.indexOf("/api/") >= 0);
+      await check("requests go out one at a time, move then click", () => {
+        assert.strictEqual(early.length, 1, "second request started before the first finished: " + early.length);
+        assert.ok(early[0].url.indexOf("/api/move") >= 0, "first was " + early[0].url);
+        assert.ok(ordered.length >= 2, "no click sent: " + ordered.map((c) => c.url).join(","));
+        assert.ok(ordered[1].url.indexOf("/api/click") >= 0, "second was " + ordered[1].url);
+        assert.strictEqual(expectBody(ordered[1]).button, "left");
+      });
+      await page.evaluate(() => { window.__delay = 0; });
 
       const leftBefore = (await callsOf(page)).filter((call) => call.url.indexOf("/api/click") >= 0 && expectBody(call).button === "left").length;
       await page.mouse.click(960, 540);
@@ -320,7 +361,7 @@ async function run() {
       const scrolls = calls.filter((call) => call.url.indexOf("/api/scroll") >= 0);
       await check("wheel sends a scroll", () => {
         assert.strictEqual(scrolls.length, 1, "scroll calls " + scrolls.length);
-        assert.deepStrictEqual(expectBody(scrolls[0]), { dy: 3 });
+        assert.deepStrictEqual(expectBody(scrolls[0]), { dy: 1 });
       });
 
       await page.waitForTimeout(3200);

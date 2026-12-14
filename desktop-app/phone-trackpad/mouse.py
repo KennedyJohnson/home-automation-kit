@@ -27,7 +27,7 @@ HOST, PORT = "0.0.0.0", 8791
 TOKEN_FILE = Path(os.path.expanduser("~/.config/homeauto/mouse_token"))
 UI_FILE = Path(__file__).with_name("mouse.html")
 MAX_BODY = 4096
-MAX_MOVE = 80  # pixels per event; a phone drag is sent as many small steps
+MAX_MOVE = 360  # pixels per event; the TV app sends 1:1 pointer steps, the phone small ones
 MAX_SCROLL = 20  # wheel notches per event
 
 BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}  # 0x40 down | 0x80 up

@@ -24,7 +24,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(mouse.build_move(3, -4), ["ydotool", "mousemove", "-x", "3", "-y", "-4"])
 
     def test_move_clamps_each_axis(self):
-        self.assertEqual(mouse.build_move(5000, -5000), ["ydotool", "mousemove", "-x", "80", "-y", "-80"])
+        self.assertEqual(mouse.build_move(5000, -5000), ["ydotool", "mousemove", "-x", "360", "-y", "-360"])
         self.assertEqual(mouse.build_move(0.4, 0.6), ["ydotool", "mousemove", "-x", "0", "-y", "1"])
 
     def test_move_rejects_non_numbers(self):
@@ -138,7 +138,7 @@ class ApiTests(unittest.TestCase):
         server, base = self.serve()
         status, payload = self.call(base + "/api/move", body={"dx": 900, "dy": -900})
         self.assertEqual((status, payload), (200, {"ok": True}))
-        self.assertEqual(server.sent[-1], ["ydotool", "mousemove", "-x", "80", "-y", "-80"])
+        self.assertEqual(server.sent[-1], ["ydotool", "mousemove", "-x", "360", "-y", "-360"])
 
     def test_click_and_key_build_the_right_argv(self):
         server, base = self.serve()

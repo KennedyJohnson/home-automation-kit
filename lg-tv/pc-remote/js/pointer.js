@@ -5,9 +5,9 @@
 (function (root) {
   var LONG_MS = 550;
   var SLOP = 24;
-  var SPEED_X = 1920;   // PC pixels for a full sweep across the picture
+  var SPEED_X = 1920;   // PC pixels for a full sweep across the picture (1:1 on a 1920x1080 display)
   var SPEED_Y = 1080;
-  var MAX_STEP = 80;    // the server's per-event clamp
+  var WHEEL_STEP = 100; // wheel delta per notch (Chromium reports 100 or 120 per tick)
 
   function attachPointer(overlay, bridge, isActive) {
     var pending = null;
@@ -20,6 +20,7 @@
     var last = null;
     var restX = 0;
     var restY = 0;
+    var wheelRest = 0;
 
     function size() {
       var box = overlay.getBoundingClientRect();
@@ -66,11 +67,7 @@
       var dy = Math.round(restY);
       restX -= dx;
       restY -= dy;
-      if (dx > MAX_STEP) dx = MAX_STEP;
-      if (dx < -MAX_STEP) dx = -MAX_STEP;
-      if (dy > MAX_STEP) dy = MAX_STEP;
-      if (dy < -MAX_STEP) dy = -MAX_STEP;
-      if (dx || dy) bridge.move(dx, dy);
+      if (dx || dy) bridge.move(dx, dy);   // the bridge splits big steps and queues them in order
     }
 
     function clearPressTimer() {
@@ -152,11 +149,12 @@
       if (ev.preventDefault) ev.preventDefault();
       var dy = ev.deltaY || 0;
       if (!dy && ev.wheelDelta) dy = -ev.wheelDelta;
-      var step = Math.round(dy / 40);
-      if (!step && dy) step = dy > 0 ? 1 : -1;
+      wheelRest += dy;
+      var step = Math.trunc(wheelRest / WHEEL_STEP);
+      if (!step) return;
+      wheelRest -= step * WHEEL_STEP;
       if (step > 8) step = 8;
       if (step < -8) step = -8;
-      if (!step) return;
       bridge.scroll(step);
     }
 
