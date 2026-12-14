@@ -14,7 +14,7 @@ It's a tiny Android app (one WebView, no Gradle) that sets itself as the frame's
 
 ## What you need
 
-- A **Skylight Frame** (tested on the 10" model 100-FRM: Rockchip RK3126C, Android 7.1.2, 1280x800). Other cheap Android frames and tablets should work as long as you can install an APK.
+- A **Skylight Frame** (tested on the 10" model 100-FRM: Rockchip RK3126C, Android 7.1.2, 1280x800). Other cheap Android frames and tablets should work as long as you can install an APK. Sideloading may void the frame's warranty.
 - A micro-USB data cable and `adb` (Android platform-tools).
 - To build: JDK 17, Android build-tools 34 and platform 34 (from the Android SDK command line tools).
 - The [Pi hub](../pi-hub) running, and its `FRAME_TOKEN`.
