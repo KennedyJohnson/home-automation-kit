@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PC Mouse">
+<meta name="theme-color" content="#101114">
+<title>PC Mouse</title>
+<style>
+  :root {
+    --bg: #101114; --surface: #191b20; --btn: #23262d; --line: rgba(255,255,255,.08);
+    --text: #f2f3f5; --muted: #8f95a3; --accent: #5ec2ff; --on: #37d67a; --off: #ff6b6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: none;
+    font: 15px/1.3 -apple-system, "Segoe UI", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); flex: none; transition: background .2s; }
+  .dot.on { background: var(--on); }
+  .title { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+  .sens { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .sens input { width: 104px; accent-color: var(--accent); }
+  #pad {
+    flex: 1 1 auto; position: relative; touch-action: none;
+    background: radial-gradient(120% 90% at 50% 40%, #1b1e24 0%, var(--bg) 70%);
+  }
+  #hint {
+    position: absolute; inset: 0; display: grid; place-items: center; padding: 24px;
+    color: var(--muted); font-size: 13px; text-align: center; pointer-events: none;
+    transition: opacity .4s; line-height: 1.6;
+  }
+  #hint.gone { opacity: 0; }
+  #lost {
+    position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 12px; border-radius: 10px;
+    background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.4); color: #ffc9c9;
+    font-size: 13px; text-align: center; display: none;
+  }
+  #lost.show { display: block; }
+  .bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 8px 10px 10px; }
+  .bar button {
+    border: 0; background: var(--btn); color: var(--text); border-radius: 14px;
+    padding: 16px 4px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .bar button:active { background: var(--accent); color: #06263a; }
+  #gate {
+    position: fixed; inset: 0; background: var(--bg); display: none; place-items: center; padding: 24px; z-index: 10;
+  }
+  #gate.show { display: grid; }
+  #gate .box { width: 100%; max-width: 340px; }
+  #gate h1 { font-size: 18px; margin: 0 0 6px; }
+  #gate p { color: var(--muted); font-size: 13px; margin: 0 0 16px; line-height: 1.5; }
+  #gate input {
+    width: 100%; padding: 13px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--text); font: inherit; margin-bottom: 12px;
+  }
+  #gate button {
+    width: 100%; padding: 13px; border-radius: 12px; border: 0; background: var(--accent);
+    color: #06263a; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  #gatemsg { min-height: 18px; color: #ffc9c9; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <span class="title">PC mouse</span>
+  <label class="sens">Speed <input type="range" id="sens" min="0.4" max="3" step="0.1" value="1.2"></label>
+</header>
+<div id="pad">
+  <div id="hint">Drag to move<br>Tap to click<br>Two fingers to scroll</div>
+  <div id="lost">Connection lost, retrying…</div>
+</div>
+<div class="bar">
+  <button data-click="left">Left</button>
+  <button data-click="right">Right</button>
+  <button data-key="Enter">Return</button>
+  <button data-key="Backspace">Delete</button>
+  <button data-key="Escape">Esc</button>
+</div>
+<div id="gate">
+  <div class="box">
+    <h1>PC mouse</h1>
+    <p>Paste the token from <code>~/.config/homeauto/mouse_token</code> on the PC.</p>
+    <input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="token">
+    <button id="save">Connect</button>
+    <p id="gatemsg"></p>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var TOKEN_KEY = "pc_mouse_token", SENS_KEY = "pc_mouse_sens";
+  var token = null, sens = 1.2, online = null;
+
+  var pad = document.getElementById("pad"), hint = document.getElementById("hint");
+  var lost = document.getElementById("lost"), dot = document.getElementById("dot");
+
+  function store(key, value) {
+    try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) {}
+  }
+  function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function clean(text) { return (text || "").replace(/^\s*Bearer\s+/i, "").replace(/[^\x21-\x7e]/g, ""); }
+
+  function setOnline(value) {
+    if (value === online) return;
+    online = value;
+    lost.className = value ? "" : "show";
+    dot.className = "dot" + (value ? " on" : "");
+    if (!value) hint.className = "";
+  }
+
+  function api(method, path, body) {
+    var opts = { method: method, headers: { Authorization: "Bearer " + token }, cache: "no-store" };
+    if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (response) {
+      if (response.status === 401) { showGate("Wrong token."); throw new Error("auth"); }
+      return response.json().then(function (data) {
+        if (!response.ok) throw new Error(data.error || String(response.status));
+        setOnline(true);
+        return data;
+      });
+    }, function (error) {
+      setOnline(false);
+      throw error;
+    });
+  }
+
+  function post(path, body) {
+    return api("POST", path, body).catch(function (error) { if (error.message !== "auth") setOnline(false); });
+  }
+
+  function showGate(message) {
+    store(TOKEN_KEY, null);
+    token = null;
+    document.getElementById("gate").className = "show";
+    document.getElementById("gatemsg").textContent = message || "";
+    document.getElementById("tok").value = "";
+  }
+  function hideGate() { document.getElementById("gate").className = ""; }
+
+  // ---- pointer -> ydotool ---------------------------------------------------------------------
+
+  var acc = { x: 0, y: 0 }, scrollAcc = 0, busy = false, queued = false;
+  var pointers = new Map(), start = null, travelled = 0, wasTwo = false;
+
+  // One request in flight at a time, at most one per animation frame: a fast drag cannot flood the PC.
+  function pump() {
+    if (busy) { queued = true; return; }
+    var dx = Math.round(acc.x), dy = Math.round(acc.y), wheel = Math.round(scrollAcc);
+    acc.x -= dx; acc.y -= dy; scrollAcc -= wheel;
+    if (!dx && !dy && !wheel) return;
+    busy = true;
+    var steps = [];
+    if (dx || dy) steps.push(["/api/move", { dx: dx, dy: dy }]);
+    if (wheel) steps.push(["/api/scroll", { dy: wheel }]);
+    var chain = Promise.resolve();
+    steps.forEach(function (step) {
+      chain = chain.then(function () { return post(step[0], step[1]); });
+    });
+    var done = function () {
+      busy = false;
+      if (queued || Math.abs(acc.x) >= 0.5 || Math.abs(acc.y) >= 0.5 || Math.abs(scrollAcc) >= 0.5) {
+        queued = false;
+        requestAnimationFrame(pump);
+      }
+    };
+    chain.then(done, done);
+  }
+
+  function midpoint() {
+    var x = 0, y = 0, n = 0;
+    pointers.forEach(function (p) { x += p.x; y += p.y; n += 1; });
+    return n ? { x: x / n, y: y / n } : null;
+  }
+
+  pad.addEventListener("pointerdown", function (event) {
+    try { pad.setPointerCapture(event.pointerId); } catch (e) {}
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    hint.className = "gone";
+    if (pointers.size === 1) {
+      start = { at: Date.now() };
+      travelled = 0; wasTwo = false;
+    } else {
+      wasTwo = true;
+    }
+  });
+
+  pad.addEventListener("pointermove", function (event) {
+    var previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    if (pointers.size > 1) {
+      // Two fingers scroll: the centroid keeps a pinch from jumping the pointer.
+      var before = midpoint();
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      var after = midpoint();
+      if (before && after) scrollAcc += (after.y - before.y) * sens / 34;
+      return;
+    }
+    var dx = event.clientX - previous.x, dy = event.clientY - previous.y;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    travelled += Math.abs(dx) + Math.abs(dy);
+    acc.x += dx * sens; acc.y += dy * sens;
+    requestAnimationFrame(pump);
+  });
+
+  function release(event) {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) {
+      if (start && Date.now() - start.at < 350 && travelled < 10 && !wasTwo) {
+        post("/api/click", { button: "left" });
+      }
+      start = null; wasTwo = false;
+      requestAnimationFrame(pump);
+    }
+  }
+  pad.addEventListener("pointerup", release);
+  pad.addEventListener("pointercancel", function (event) {
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) { start = null; wasTwo = false; }
+  });
+
+  // ---- buttons --------------------------------------------------------------------------------
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-click]"), function (button) {
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      post("/api/click", { button: button.getAttribute("data-click") });
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-key]"), function (button) {
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      post("/api/key", { key: button.getAttribute("data-key") });
+    });
+  });
+
+  // ---- speed, token, connection ---------------------------------------------------------------
+
+  var speed = document.getElementById("sens");
+  var savedSens = parseFloat(load(SENS_KEY));
+  if (savedSens > 0) { sens = savedSens; speed.value = String(savedSens); }
+  speed.addEventListener("input", function () {
+    sens = parseFloat(speed.value) || 1.2;
+    store(SENS_KEY, String(sens));
+  });
+
+  document.getElementById("save").addEventListener("click", function () {
+    var value = clean(document.getElementById("tok").value);
+    if (!value) { document.getElementById("gatemsg").textContent = "Paste the token first."; return; }
+    token = value;
+    api("GET", "/api/ping").then(function () {
+      store(TOKEN_KEY, value);
+      hideGate();
+      setOnline(true);
+    }, function (error) {
+      if (error.message !== "auth") document.getElementById("gatemsg").textContent = "Can't reach the PC.";
+    });
+  });
+  document.getElementById("tok").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") document.getElementById("save").click();
+  });
+
+  // A quiet ping every few seconds is the "connection lost" light.
+  function ping() {
+    if (document.hidden || !token) return;
+    api("GET", "/api/ping").catch(function () {});
+  }
+  setInterval(ping, 5000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && token) ping(); });
+
+  var fromHash = /token=([^&]+)/.exec(location.hash);
+  if (fromHash) {
+    store(TOKEN_KEY, clean(decodeURIComponent(fromHash[1])));
+    history.replaceState(null, "", location.pathname);
+  }
+  token = clean(load(TOKEN_KEY));
+  if (token) {
+    dot.className = "dot on";
+    ping();
+  } else {
+    showGate("");
+  }
+})();
+</script>
+</body>
+</html>

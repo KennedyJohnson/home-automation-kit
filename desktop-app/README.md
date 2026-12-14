@@ -65,3 +65,7 @@ On Linux a text the iPhone sends no notification for still gets its own popup af
 - "Port the Linux tray to GNOME. It currently assumes KDE Plasma."
 - "Popups stopped on Windows. Run the self test and help me figure out what's wrong."
 - "Make the tray use Firefox instead of Brave for the app window."
+
+## Phone trackpad (Linux)
+
+[phone-trackpad](phone-trackpad) turns a phone browser into a mouse for the PC: drag to move, tap to click, two-finger scroll, plus click and key buttons. It runs locally through `ydotool`; see its README for setup, token and security notes.

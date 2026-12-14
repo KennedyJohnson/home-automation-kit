@@ -1,0 +1,16 @@
+# Phone trackpad for the PC pointer. Serves http://<PC-IP>:8791/mouse and moves the
+# pointer through ydotoold, so it runs as ken, not root.
+# Install: cp pc/mouse/mouse.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now mouse
+# Needs ydotoold running (pc/ydotoold.service, see docs/pc-linux-setup.md).
+[Unit]
+Description=Phone trackpad for the PC pointer
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/home-automation-kit/desktop-app/phone-trackpad/mouse.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
