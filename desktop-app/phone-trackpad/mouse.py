@@ -306,7 +306,7 @@ class GeometryCache:
             if data:
                 geom = output_geometry(data, self.name)
                 if geom is None:
-                    self.warn_once(f"kscreen-doctor output unreadable; using the whole desktop")
+                    self.warn_once("kscreen-doctor output unreadable; using the whole desktop")
             if geom is None:
                 self.warn_once("kscreen-doctor unavailable; assuming a 1920x1080 display at 0,0")
                 geom = self.geom or dict(FALLBACK_GEOMETRY)
