@@ -249,30 +249,28 @@ async function run() {
     {
       const { context, page } = await openConfigured(browser, base);
 
-      await page.mouse.move(480, 270);   // first sample only anchors the pointer
-      await page.mouse.move(510, 300);
-      await waitForCall(page, "/api/move");
+      await page.mouse.move(480, 270);
+      await waitForCall(page, "/api/abs");
       let calls = await callsOf(page);
-      const moves = calls.filter((call) => call.url.indexOf("/api/move") >= 0);
-      await check("mousemove sends relative deltas to /api/move", () => {
-        assert.ok(moves.length >= 1, "no /api/move call");
+      const moves = calls.filter((call) => call.url.indexOf("/api/abs") >= 0);
+      await check("mousemove sends normalized coords to /api/abs", () => {
+        assert.ok(moves.length >= 1, "no /api/abs call");
         const body = expectBody(moves[moves.length - 1]);
-        assert.ok(Math.abs(body.dx - 30) < 2, "dx " + body.dx);
-        assert.ok(Math.abs(body.dy - 30) < 2, "dy " + body.dy);
-        assert.strictEqual(moves[moves.length - 1].url, "http://" + HOST + "/api/move");
+        assert.ok(Math.abs(body.x - 0.25) < 0.01, "x " + body.x);
+        assert.ok(Math.abs(body.y - 0.25) < 0.01, "y " + body.y);
+        assert.strictEqual(moves[moves.length - 1].url, "http://" + HOST + "/api/abs");
         assert.strictEqual(moves[moves.length - 1].method, "POST");
       });
 
       await check("the token travels in the Authorization header", () => {
         const body = expectBody(moves[moves.length - 1]);
-        assert.ok(body.dx !== undefined);
+        assert.ok(body.x !== undefined);
         assert.strictEqual(moves[moves.length - 1].headers.Authorization, "Bearer " + TOKEN);
         assert.strictEqual(moves[moves.length - 1].headers["Content-Type"], "application/json");
         assert.ok(moves[moves.length - 1].url.indexOf("://" + HOST) > 0);
       });
 
-      await page.mouse.move(0, 540);   // anchor at the left edge
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(80);
       const before = (await callsOf(page)).length;
       await page.evaluate(() => {
         const box = document.getElementById("overlay").getBoundingClientRect();
@@ -285,23 +283,17 @@ async function run() {
           document.dispatchEvent(ev);
         }
       });
-      await page.waitForTimeout(500);
-      const coalesced = (await callsOf(page)).slice(before).filter((call) => call.url.indexOf("/api/move") >= 0);
-      await check("a fast sweep is queued in full as steps the server accepts", () => {
-        assert.ok(coalesced.length >= 5 && coalesced.length <= 8, "sent " + coalesced.length + " moves for a 1920px sweep");
+      await page.waitForTimeout(300);
+      const coalesced = (await callsOf(page)).slice(before).filter((call) => call.url.indexOf("/api/abs") >= 0);
+      await check("a pointer sweep coalesces to one /api/abs per animation frame", () => {
+        assert.strictEqual(coalesced.length, 1, "sent " + coalesced.length + " positions for 30 events");
         const body = expectBody(coalesced[0]);
-        assert.ok(Math.abs(body.dx) <= 360, "step too big: " + body.dx);
-        let total = 0;
-        for (const call of coalesced) {
-          const step = expectBody(call);
-          assert.ok(Math.abs(step.dx) <= 360 && Math.abs(step.dy) <= 360, "step over the server clamp");
-          total += step.dx;
-        }
-        assert.ok(Math.abs(total - 1920) <= 70, "total dx " + total + " (expected about 1920)");
+        assert.ok(body.x > 0.9, "latest position wins, got x " + body.x);
+        assert.ok(Math.abs(body.y - 0.5) < 0.01, "y " + body.y);
       });
 
-      // A click must not overtake the move queued before it.
-      await page.mouse.move(100, 100);   // anchor
+      // A click must not overtake the position queued before it.
+      await page.mouse.move(100, 100);
       await page.waitForTimeout(80);
       const mark = (await callsOf(page)).length;
       await page.evaluate(() => { window.__delay = 80; });
@@ -316,9 +308,10 @@ async function run() {
       const early = (await callsOf(page)).slice(mark).filter((call) => call.url.indexOf("/api/") >= 0);
       await page.waitForTimeout(350);
       const ordered = (await callsOf(page)).slice(mark).filter((call) => call.url.indexOf("/api/") >= 0);
-      await check("requests go out one at a time, move then click", () => {
+      await check("requests go out one at a time, position then click", () => {
         assert.strictEqual(early.length, 1, "second request started before the first finished: " + early.length);
-        assert.ok(early[0].url.indexOf("/api/move") >= 0, "first was " + early[0].url);
+        assert.ok(early[0].url.indexOf("/api/abs") >= 0, "first was " + early[0].url);
+        assert.ok(Math.abs(expectBody(early[0]).x - 140 / 1920) < 0.01, "x " + expectBody(early[0]).x);
         assert.ok(ordered.length >= 2, "no click sent: " + ordered.map((c) => c.url).join(","));
         assert.ok(ordered[1].url.indexOf("/api/click") >= 0, "second was " + ordered[1].url);
         assert.strictEqual(expectBody(ordered[1]).button, "left");

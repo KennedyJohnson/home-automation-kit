@@ -5,11 +5,12 @@ input. Point, click, right-click and scroll reach the PC over your LAN. No dongl
 no root, no extra remote, and no HDMI-CEC tricks.
 
 The app shows the HDMI picture in a full-screen `<video>` (`ext://hdmi:N`) with a
-transparent overlay that captures the remote's pointer. It sends the difference
-between pointer samples to the
-[phone-trackpad service](../../desktop-app/phone-trackpad) on the PC, which moves
-the real pointer with `ydotool` — relative moves work on any compositor, with any
-display layout and scaling.
+transparent overlay that captures the remote's pointer. It sends the pointer's
+position (0..1 over the picture) to the
+[phone-trackpad service](../../desktop-app/phone-trackpad) on the PC, which places
+the cursor on the matching spot of the TV display through a uinput absolute
+pointer device. The cursor follows the remote exactly and clicks land where the
+remote points.
 
 ## What you need
 
@@ -26,8 +27,10 @@ Follow [desktop-app/phone-trackpad](../../desktop-app/phone-trackpad): install
 `ydotool`, install the `mouse` user service, and note the token from
 `~/.config/homeauto/mouse_token`.
 
-Put the mouse on the TV: the pointer follows it, so the TV's desktop area gets
-the cursor. Nothing else to configure.
+The output name defaults to `HDMI-A-1`; if yours differs, set `MOUSE_SCREEN`
+in the service environment. The service reads the output's logical rectangle
+from `kscreen-doctor -j` and opens `/dev/uinput` (the same permission `ydotool`
+needs). Put the mouse on the TV: the pointer follows it.
 
 If the PC has a firewall, allow TCP 8791 from the TV's IP (for ufw:
 `sudo ufw allow from <tv-ip> to any port 8791 proto tcp`); otherwise the app hangs
@@ -119,28 +122,28 @@ extend it; see [../README.md](../README.md#keep-developer-mode-alive).
 
 | TV app call | PC endpoint |
 |---|---|
-| pointer (once per animation frame) | `POST /api/move {dx, dy}` with pixel deltas, capped at ±80 |
+| pointer (coalesced per animation frame) | `POST /api/abs {x, y}` with 0..1 over the TV display |
 | click / long press / Green | `POST /api/click {button: "left"\|"right"}` |
 | wheel | `POST /api/scroll {dy}` |
 
 The server answers CORS preflight so the TV's own origin can POST, and still
-requires the token on every call. The first pointer sample only anchors the
-position; from then on each animation frame sends the delta since the last one,
-with the remainder carried over so slow movement is not lost. The app never uses `/api/key`; Back is handled
+requires the token on every call. Positions are coalesced per animation frame
+and the latest one replaces a queued position while a request is in flight. The
+bridge sends one request at a time, in order, so a click waits for the position
+before it and lands on target. The app never uses `/api/key`; Back is handled
 locally so it only closes Settings.
 
-## Known limits on KDE/Wayland
+## How the absolute pointer works
 
-- Moves are relative deltas. KWin applies pointer acceleration, so a step is not
-  exactly 1:1 (a −100 px move landed at −96 px), and the PC cursor starts at its
-  own position rather than under the TV pointer. The cursor can hit an edge of a
-  display while the remote still has room, which feels like an invisible wall.
-- A uinput absolute pointer device removes that: KWin maps `ABS_X` / `ABS_Y`
-  `0..65535` linearly over the whole logical desktop bounding box (measured:
-  `32768` → screen centre, `16384` → 25 %). Pointing at the TV's display needs its
-  logical rectangle (position and size divided by scale) from
-  `kscreen-doctor -j`. The app still sends relative moves; absolute positioning
-  is the next step.
+The TV app sends `POST /api/abs {x, y}` with 0..1 inside the HDMI picture.
+The PC service maps that to the logical desktop rectangle of `MOUSE_SCREEN`
+(kscreen `size / scale`, position as reported) and writes `ABS_X` / `ABS_Y` on
+a uinput absolute pointer. KWin maps 0..65535 linearly over the whole logical
+desktop bounding box (measured on a 6015×1152 desktop: 32768 → centre,
+16384 → 25 %). This avoids `ydotool mousemove -a`, which needs `ydotoold -T`
+and passes device pixels as absolute values; it also avoids relative moves,
+which pass through pointer acceleration and can hit a screen edge while the
+remote still has room.
 
 ## Tests
 

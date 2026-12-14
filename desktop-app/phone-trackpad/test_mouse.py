@@ -55,6 +55,53 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(mouse.run(["ydotool", "click", "0xC0"], dry_run=True))
 
 
+GEOM = {"x": 0, "y": 72, "width": 1920, "height": 1080, "total_w": 6015, "total_h": 1152}
+KSCREEN = {
+    "screen": {"currentSize": {"width": 6015, "height": 1152}},
+    "outputs": [
+        {"name": "HDMI-A-1", "pos": {"x": 0, "y": 72}, "size": {"width": 3840, "height": 2160}, "scale": 2},
+        {"name": "DP-1", "pos": {"x": 1920, "y": 0}, "size": {"width": 2560, "height": 1440}, "scale": 1.25},
+    ],
+}
+
+
+class AbsTests(unittest.TestCase):
+    def test_map_abs_inside_the_tv_output(self):
+        self.assertEqual(mouse.map_abs(0, 0, GEOM), (0, 4096))
+        self.assertEqual(mouse.map_abs(1, 1, GEOM), (20908, 65478))
+        self.assertEqual(mouse.map_abs(0.5, 0.5, GEOM), (10454, 34787))
+
+    def test_map_abs_clamps_and_rejects_bad_input(self):
+        self.assertEqual(mouse.map_abs(-2, 3, GEOM), (0, 65478))
+        for bad in ("0.5", None, True, float("nan"), float("inf"), [0.5]):
+            with self.assertRaises(ValueError):
+                mouse.map_abs(bad, 0.5, GEOM)
+        with self.assertRaises(ValueError):
+            mouse.map_abs(0.5, 0.5, {"x": 0, "y": 0, "width": 0, "height": 1080, "total_w": 1, "total_h": 1})
+
+    def test_output_geometry_uses_logical_size(self):
+        self.assertEqual(mouse.output_geometry(KSCREEN, "HDMI-A-1"), GEOM)
+        self.assertEqual(mouse.output_geometry(KSCREEN, "DP-1"),
+                         {"x": 1920, "y": 0, "width": 2048, "height": 1152, "total_w": 6015, "total_h": 1152})
+
+    def test_missing_output_falls_back_to_whole_desktop(self):
+        self.assertEqual(mouse.output_geometry(KSCREEN, "DP-9"),
+                         {"x": 0, "y": 0, "width": 6015, "height": 1152, "total_w": 6015, "total_h": 1152})
+        self.assertIsNone(mouse.output_geometry({}, "HDMI-A-1"))
+
+    def test_geometry_cache_ttl(self):
+        calls = []
+        def source():
+            calls.append(1)
+            return KSCREEN
+        cache = mouse.GeometryCache(name="HDMI-A-1", ttl=5, source=source)
+        cache.get(now=0)
+        cache.get(now=4)
+        self.assertEqual(len(calls), 1)
+        cache.get(now=6)
+        self.assertEqual(len(calls), 2)
+
+
 class AuthTests(unittest.TestCase):
     def headers(self, **values):
         message = email.message.Message()  # case-insensitive, like the real request headers
@@ -133,6 +180,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.call(base + "/api/ping", "GET", token=None)[0], 401)
         self.assertEqual(self.call(base + "/api/move", token="b" * 32, body={"dx": 1, "dy": 1})[0], 401)
         self.assertEqual(self.call(base + "/api/ping", "GET")[0], 200)
+
+    def test_abs_dry_run_records_the_uinput_target(self):
+        server, base = self.serve(geom_source=lambda: KSCREEN)
+        status, payload = self.call(base + "/api/abs", body={"x": 0.5, "y": 0.5})
+        self.assertEqual((status, payload), (200, {"ok": True}))
+        self.assertEqual(server.sent[-1], ["abs", 10454, 34787])
+
+    def test_abs_needs_the_token_and_valid_coords(self):
+        server, base = self.serve(geom_source=lambda: KSCREEN)
+        self.assertEqual(self.call(base + "/api/abs", body={"x": 0.5, "y": 0.5}, token=None)[0], 401)
+        self.assertEqual(self.call(base + "/api/abs", body={"x": "mid", "y": 0.5})[0], 400)
+        self.assertEqual(self.call(base + "/api/abs", body={})[0], 400)
+        self.assertEqual(len(server.sent), 0)
 
     def test_move_is_clamped(self):
         server, base = self.serve()

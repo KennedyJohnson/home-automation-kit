@@ -1,12 +1,10 @@
 /* HTTP client for the mouse service on the PC.
    Requests are sent one at a time, in order, so a click never overtakes the move before it.
-   Moves that arrive while a request is in flight merge into one delta; long sweeps are split
-   into steps the server accepts instead of being clamped. The token travels in the
-   Authorization header only: never in a URL, never logged. */
+   Pointer positions are absolute (0..1 inside the TV display); a newer position replaces one
+   still waiting in the queue. The token travels in the Authorization header only: never in
+   a URL, never logged. */
 (function (root) {
   var DEFAULT_PORT = 8791;
-  var MAX_STEP = 360;      // the server's per-request clamp (pc/mouse, /api/move)
-  var MAX_QUEUED = 2000;   // px kept for one queued move; beyond that the pointer is far behind
 
   function trim(text) {
     return String(text == null ? "" : text).replace(/^\s+|\s+$/g, "");
@@ -29,8 +27,8 @@
     return typeof n === "number" && isFinite(n);
   }
 
-  function clamp(n, limit) {
-    return n > limit ? limit : (n < -limit ? -limit : n);
+  function clamp01(n) {
+    return n < 0 ? 0 : (n > 1 ? 1 : n);
   }
 
   function createBridge(options) {
@@ -62,23 +60,10 @@
       return true;
     }
 
-    function take() {
-      var item = queue.shift();
-      if (!item || !item.move) return item;
-      var dx = item.body.dx;
-      var dy = item.body.dy;
-      if (Math.abs(dx) <= MAX_STEP && Math.abs(dy) <= MAX_STEP) return item;
-      var sx = clamp(dx, MAX_STEP);
-      var sy = clamp(dy, MAX_STEP);
-      queue.unshift({ path: item.path, move: true, body: { dx: dx - sx, dy: dy - sy } });
-      return { path: item.path, move: true, body: { dx: sx, dy: sy } };
-    }
-
     function pump() {
       if (busy || !queue.length) return;
       if (!ready()) return;
-      var item = take();
-      if (!item) return;
+      var item = queue.shift();
       busy = true;
       fetch(base + item.path, {
         method: "POST",
@@ -106,25 +91,20 @@
       });
     }
 
-    function addMove(dx, dy) {
-      var tail = queue.length ? queue[queue.length - 1] : null;
-      if (tail && tail.move) {
-        tail.body.dx = clamp(tail.body.dx + dx, MAX_QUEUED);
-        tail.body.dy = clamp(tail.body.dy + dy, MAX_QUEUED);
-      } else {
-        queue.push({ path: "/api/move", move: true, body: { dx: dx, dy: dy } });
-      }
-    }
-
     return {
       configure: configure,
-      move: function (dx, dy) {
-        if (!isNumber(dx) || !isNumber(dy)) return false;
+      abs: function (x, y) {
+        if (!isNumber(x) || !isNumber(y)) return false;
         if (!ready()) return false;
-        dx = Math.round(dx);
-        dy = Math.round(dy);
-        if (!dx && !dy) return true;
-        addMove(dx, dy);
+        x = clamp01(x);
+        y = clamp01(y);
+        var tail = queue.length ? queue[queue.length - 1] : null;
+        if (tail && tail.abs) {
+          tail.body.x = x;   // only the latest position matters
+          tail.body.y = y;
+        } else {
+          queue.push({ path: "/api/abs", abs: true, body: { x: x, y: y } });
+        }
         pump();
         return true;
       },
@@ -145,5 +125,4 @@
 
   root.PCRemote = root.PCRemote || {};
   root.PCRemote.createBridge = createBridge;
-  root.PCRemote.MAX_MOVE_STEP = MAX_STEP;
 })(window);

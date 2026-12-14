@@ -1,13 +1,11 @@
-/* Magic Remote pointer -> relative moves, clicks, long-press right click and wheel.
-   The remote reports where it points on screen; the PC gets the difference between samples, so
-   it works with any compositor (no absolute-pointer device or display geometry needed).
-   Moves are coalesced to the latest position and sent at most once per animation frame. */
+/* Magic Remote pointer -> absolute positions, clicks, long-press right click and wheel.
+   The remote reports where it points on screen; that position (0..1 over the picture) is sent
+   to the PC, which moves its cursor to the matching spot on the TV display. Positions are
+   coalesced to the latest sample, one per animation frame. */
 (function (root) {
   var LONG_MS = 550;
   var SLOP = 24;
-  var SPEED_X = 1920;   // PC pixels for a full sweep across the picture (1:1 on a 1920x1080 display)
-  var SPEED_Y = 1080;
-  var WHEEL_STEP = 100; // wheel delta per notch (Chromium reports 100 or 120 per tick)
+  var WHEEL_STEP = 100;  // wheel delta per notch (Chromium reports 100 or 120 per tick)
 
   function attachPointer(overlay, bridge, isActive) {
     var pending = null;
@@ -17,9 +15,6 @@
     var pressY = 0;
     var didRight = false;
     var swallow = false;
-    var last = null;
-    var restX = 0;
-    var restY = 0;
     var wheelRest = 0;
 
     function size() {
@@ -42,12 +37,6 @@
       pending = null;
     }
 
-    function reset() {
-      last = null;
-      restX = 0;
-      restY = 0;
-    }
-
     function flushMove() {
       if (!pending) return;
       var at = pending;
@@ -56,18 +45,7 @@
         cancelAnimationFrame(raf);
         raf = 0;
       }
-      if (!last) {           // the first sample only anchors, so the pointer never jumps
-        last = at;
-        return;
-      }
-      restX += (at.x - last.x) * SPEED_X;
-      restY += (at.y - last.y) * SPEED_Y;
-      last = at;
-      var dx = Math.round(restX);
-      var dy = Math.round(restY);
-      restX -= dx;
-      restY -= dy;
-      if (dx || dy) bridge.move(dx, dy);   // the bridge splits big steps and queues them in order
+      bridge.abs(at.x, at.y);
     }
 
     function clearPressTimer() {
@@ -79,7 +57,7 @@
 
     function onMove(ev) {
       if (!isActive()) {
-        reset();
+        pending = null;
         return;
       }
       var box = size();
@@ -96,7 +74,6 @@
         raf = 0;
         if (!isActive()) {
           pending = null;
-          reset();
           return;
         }
         flushMove();
@@ -173,7 +150,7 @@
       release: function () {
         clearPressTimer();
         cancelFrame();
-        reset();
+        wheelRest = 0;
       },
       rightClick: function () {
         if (!isActive()) return;

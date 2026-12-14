@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Phone trackpad for the PC pointer: serves a full-screen touchpad and drives ydotool.
+"""Phone or TV pointer for the PC: serves a full-screen touchpad and drives ydotool.
 
-A phone is the pointer: open http://<PC-IP>:8791/mouse. The LG TV app (lg-tv/pc-remote) drives the
-same API with relative moves, so the Magic Remote works over HDMI without extra hardware.
+Open http://<PC-IP>:8791/mouse on a phone, or use the LG TV app (lg-tv/pc-remote) so the Magic Remote
+moves the pointer by absolute position on the TV display.
 
 - Only stdlib. LAN and Tailscale listen on 0.0.0.0:8791.
 - Every /api call needs the token: `Authorization: Bearer <token>` or `X-Mouse-Token: <token>`.
   Created at ~/.config/homeauto/mouse_token (32 hex, mode 600) on first run. MOUSE_TOKEN overrides it.
-- ydotoold does the work (`ydotool mousemove|click|key`), so no root here.
-- CORS is open for the TV app; the token is still required on every call.
+- ydotoold does the work (`ydotool mousemove|click|key`) for relative moves, clicks and keys.
+- /api/abs positions the TV pointer inside one display (MOUSE_SCREEN, default HDMI-A-1) through a
+  uinput absolute pointer (/dev/uinput must be writable by this user, as it is for ydotool).
 - --dry-run (or MOUSE_DRY_RUN=1) prints the argv instead of touching the desktop.
 """
 import argparse
+import atexit
+import fcntl
 import hmac
 import json
 import os
 import secrets
+import struct
 import subprocess
 import sys
 import threading
@@ -38,6 +42,10 @@ CORS_HEADERS = (
     ("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mouse-Token"),
     ("Access-Control-Max-Age", "600"),
 )
+DEFAULT_SCREEN = "HDMI-A-1"  # TV display for /api/abs; MOUSE_SCREEN overrides it
+GEOMETRY_TTL = 5.0            # seconds; the display layout rarely changes
+ABS_MAX = 65535               # uinput absolute axis range; compositors map it over the desktop
+FALLBACK_GEOMETRY = {"x": 0, "y": 0, "width": 1920, "height": 1080, "total_w": 1920, "total_h": 1080}
 # Linux input key codes (KEY_*), not X keysyms.
 KEYS = {
     "enter": 28,
@@ -126,6 +134,183 @@ def as_int(value):
     if value != value or value in (float("inf"), float("-inf")):
         raise ValueError("number expected")
     return int(round(value))
+
+
+class AbsPointer:
+    """uinput pointer with absolute axes.
+
+    KWin maps ABS_X/ABS_Y 0..65535 linearly over the whole logical desktop bounding box, so callers
+    pass desktop-normalized values (map_abs), not output-local pixels.
+    """
+
+    EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+    SYN_REPORT, BTN_LEFT = 0, 0x110
+    ABS_X, ABS_Y = 0, 1
+    UI_SET_EVBIT = 0x40045564
+    UI_SET_KEYBIT = 0x40045565
+    UI_SET_ABSBIT = 0x40045567
+    UI_DEV_SETUP = 0x405C5503
+    UI_ABS_SETUP = 0x401C5504
+    UI_DEV_CREATE = 0x5501
+    UI_DEV_DESTROY = 0x5502
+
+    def __init__(self, path="/dev/uinput"):
+        self.path = path
+        self.fd = None
+        self.lock = threading.Lock()
+
+    def _open(self):
+        fd = os.open(self.path, os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, self.UI_SET_EVBIT, self.EV_ABS)
+            fcntl.ioctl(fd, self.UI_SET_EVBIT, self.EV_KEY)
+            fcntl.ioctl(fd, self.UI_SET_KEYBIT, self.BTN_LEFT)  # makes it a pointer, not a joystick
+            fcntl.ioctl(fd, self.UI_SET_ABSBIT, self.ABS_X)
+            fcntl.ioctl(fd, self.UI_SET_ABSBIT, self.ABS_Y)
+            for code in (self.ABS_X, self.ABS_Y):
+                setup = struct.pack("<H2xiiiiii", code, 0, 0, ABS_MAX, 0, 0, 0)
+                fcntl.ioctl(fd, self.UI_ABS_SETUP, setup)
+            # struct uinput_setup: input_id (4 u16), name[80], u32 ff_effects_max
+            setup = struct.pack("HHHH80sI", 0x06, 0x4B4A, 0x4D4F, 1, b"homeauto-mouse-abs", 0)
+            fcntl.ioctl(fd, self.UI_DEV_SETUP, setup)
+            fcntl.ioctl(fd, self.UI_DEV_CREATE)
+        except Exception:
+            os.close(fd)
+            raise
+        return fd
+
+    def move(self, ax, ay):
+        ax = max(0, min(ABS_MAX, int(ax)))
+        ay = max(0, min(ABS_MAX, int(ay)))
+        with self.lock:
+            if self.fd is None:
+                self.fd = self._open()
+            os.write(self.fd, struct.pack("<qqHHi", 0, 0, self.EV_ABS, self.ABS_X, ax))
+            os.write(self.fd, struct.pack("<qqHHi", 0, 0, self.EV_ABS, self.ABS_Y, ay))
+            os.write(self.fd, struct.pack("<qqHHi", 0, 0, self.EV_SYN, self.SYN_REPORT, 0))
+
+    def close(self):
+        with self.lock:
+            if self.fd is not None:
+                try:
+                    fcntl.ioctl(self.fd, self.UI_DEV_DESTROY)
+                except OSError:
+                    pass
+                try:
+                    os.close(self.fd)
+                except OSError:
+                    pass
+                self.fd = None
+
+
+def as_unit(value):
+    """A finite number clamped to 0..1 for normalized pointer coordinates."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("number expected")
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError("number expected")
+    return min(1.0, max(0.0, float(value)))
+
+
+def map_abs(x, y, geom):
+    """Normalized 0..1 inside the output rectangle -> uinput absolute 0..ABS_MAX over the desktop.
+
+    kscreen-doctor reports output sizes in device pixels and positions in logical pixels, so the
+    caller divides size by scale. Compositors map ABS 0..ABS_MAX over screen.currentSize.
+    """
+    ux, uy = as_unit(x), as_unit(y)
+    total_w, total_h = int(geom["total_w"]), int(geom["total_h"])
+    width, height = int(geom["width"]), int(geom["height"])
+    if total_w <= 0 or total_h <= 0 or width <= 0 or height <= 0:
+        raise ValueError("bad display geometry")
+    px = int(geom["x"]) + ux * (width - 1)
+    py = int(geom["y"]) + uy * (height - 1)
+    ax = int(round(px * ABS_MAX / total_w))
+    ay = int(round(py * ABS_MAX / total_h))
+    return max(0, min(ABS_MAX, ax)), max(0, min(ABS_MAX, ay))
+
+
+def output_geometry(data, name):
+    """Logical rectangle of one output plus the whole desktop size, or None."""
+    if not isinstance(data, dict):
+        return None
+    size = (data.get("screen") or {}).get("currentSize") or {}
+    try:
+        total_w, total_h = int(size["width"]), int(size["height"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if total_w <= 0 or total_h <= 0:
+        return None
+    for out in data.get("outputs") or []:
+        if not isinstance(out, dict) or str(out.get("name")) != name:
+            continue
+        try:
+            scale = float(out.get("scale") or 1.0)
+            if scale <= 0:
+                scale = 1.0
+            geom = {
+                "x": int(out["pos"]["x"]),
+                "y": int(out["pos"]["y"]),
+                "width": int(round(int(out["size"]["width"]) / scale)),
+                "height": int(round(int(out["size"]["height"]) / scale)),
+            }
+        except (KeyError, TypeError, ValueError):
+            return None
+        if geom["width"] <= 0 or geom["height"] <= 0:
+            return None
+        geom.update(total_w=total_w, total_h=total_h)
+        return geom
+    return {"x": 0, "y": 0, "width": total_w, "height": total_h, "total_w": total_w, "total_h": total_h}
+
+
+def read_kscreen():
+    """Parse `kscreen-doctor -j`; None if the tool is missing or its output is unusable."""
+    try:
+        proc = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+class GeometryCache:
+    """Target display rectangle, refreshed at most every GEOMETRY_TTL seconds."""
+
+    def __init__(self, name=None, ttl=GEOMETRY_TTL, source=read_kscreen):
+        self.name = name or os.environ.get("MOUSE_SCREEN") or DEFAULT_SCREEN
+        self.ttl = float(ttl)
+        self.source = source
+        self.lock = threading.Lock()
+        self.at = 0.0
+        self.geom = None
+        self.warned = False
+
+    def warn_once(self, message):
+        if not self.warned:
+            self.warned = True
+            print("warning:", message, file=sys.stderr, flush=True)
+
+    def get(self, now=None):
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if self.geom is not None and now - self.at < self.ttl:
+                return self.geom
+            geom = None
+            data = self.source()
+            if data:
+                geom = output_geometry(data, self.name)
+                if geom is None:
+                    self.warn_once(f"kscreen-doctor output unreadable; using the whole desktop")
+            if geom is None:
+                self.warn_once("kscreen-doctor unavailable; assuming a 1920x1080 display at 0,0")
+                geom = self.geom or dict(FALLBACK_GEOMETRY)
+            self.geom = geom
+            self.at = now
+            return geom
 
 
 def build_move(dx, dy):
@@ -266,6 +451,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = self.read_json()
+            if path == "/api/abs":
+                ax, ay = map_abs(body.get("x"), body.get("y"), self.server.geometry.get())
+                self.server.sent.append(["abs", ax, ay])
+                if self.server.dry_run:
+                    print(f"dry-run: abs {ax} {ay}", file=sys.stderr, flush=True)
+                else:
+                    try:
+                        self.server.abs_pointer.move(ax, ay)
+                    except OSError as exc:
+                        print(f"abs pointer failed: {exc}", file=sys.stderr, flush=True)
+                        self.send_json(503, {"error": "absolute pointer unavailable"})
+                        return
+                self.send_json(200, {"ok": True})
+                return
             argv = self.dispatch(path, body)
         except ValueError as exc:
             self.close_connection = True
@@ -308,13 +507,16 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{time.strftime('%H:%M:%S')} {text}", file=sys.stderr, flush=True)
 
 
-def make_server(port=PORT, token=None, dry_run=False, rate=240.0, burst=480.0, host=HOST):
+def make_server(port=PORT, token=None, dry_run=False, rate=240.0, burst=480.0, host=HOST, geom_source=read_kscreen):
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
     server.token = token or load_token()
     server.dry_run = dry_run or bool(os.environ.get("MOUSE_DRY_RUN"))
     server.limiter = Limiter(rate=rate, burst=burst)
     server.sent = []
+    server.geometry = GeometryCache(source=geom_source)
+    server.abs_pointer = AbsPointer()
+    atexit.register(server.abs_pointer.close)
     return server
 
 

@@ -3,8 +3,8 @@
 Use an iPhone or Android phone as a mouse for the PC: drag to move, tap to
 click, two-finger drag to scroll, plus left/right click and Enter/Back/Esc.
 The same service also drives the pointer from the
-[LG TV app](../lg-tv/pc-remote), which forwards the Magic Remote as moves,
-clicks and scroll.
+[LG TV app](../lg-tv/pc-remote), which forwards the Magic Remote as absolute
+positions, clicks and scroll.
 Runs on the PC and uses local `ydotool`, so there is no cloud service.
 
 ![Phone trackpad](docs/phone-trackpad.png)
@@ -44,6 +44,12 @@ Runs on the PC and uses local `ydotool`, so there is no cloud service.
 The token is created on first run at `~/.config/homeauto/mouse_token` (mode
 600). Set `MOUSE_TOKEN` to override it, or `MOUSE_DRY_RUN=1` to log the
 `ydotool` commands without moving the pointer.
+
+`/api/abs` uses a uinput absolute pointer device on `/dev/uinput` (the same
+permission `ydotool` needs) and reads the TV display's logical rectangle from
+`kscreen-doctor -j` (5 s cache). Set `MOUSE_SCREEN` to change the output name.
+If `/dev/uinput` cannot be opened the endpoint answers 503; relative moves and
+clicks keep working.
 
 ## Security
 
