@@ -48,6 +48,10 @@ The easiest way is an AI coding agent (OpenCode, Claude Code, Codex, Cursor...):
 
 Similar tools: [Home Assistant](https://www.home-assistant.io/) covers much of the same ground if you'd rather run an existing hub.
 
+## Trademarks
+
+Kasa, Tuya, SmartRent, LG and Skylight are trademarks of their respective owners. This kit is unofficial and not affiliated with or endorsed by any of them. The SmartRent client here is unofficial — check your lease and SmartRent's terms before pointing it at a lock you don't own.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The LG launcher is a fork of an MIT project and keeps its own license and notices in [lg-tv/launcher](lg-tv/launcher). The fonts in `pi-hub/homeauto/fonts` are under the SIL Open Font License, see [fonts/OFL.txt](pi-hub/homeauto/fonts/OFL.txt).
