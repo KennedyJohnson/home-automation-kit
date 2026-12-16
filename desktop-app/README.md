@@ -59,6 +59,23 @@ Toasts are native Windows notifications. Dismiss one on the phone and it goes aw
 
 On Linux a text the iPhone sends no notification for still gets its own popup after 8 seconds.
 
+## PC stats tray (Linux)
+
+`linux/stats-tray.py` puts a small PC-utilisation icon in the system tray: three bars for CPU, RAM and GPU. Click it for CPU/thread usage, RAM, GPU temperature and power, VRAM, VRAM by task, and the top CPU and RAM tasks. It reads `/proc`, `psutil` and NVIDIA's NVML library; without an NVIDIA GPU the GPU rows say unavailable.
+
+1. Install the dependencies (Debian/Ubuntu names):
+   ```bash
+   sudo apt install python3-pyside6.qtwidgets python3-psutil
+   ```
+2. Start it at login. The autostart file assumes the repo is at `~/home-automation-kit`:
+   ```bash
+   cp linux/stats-tray.desktop ~/.config/autostart/
+   ```
+   Or run it now: `python3 linux/stats-tray.py`.
+3. Check it: `python3 linux/stats-tray.py --selftest` prints a snapshot and exits.
+
+Right-click the tray icon to quit. The `Driver / display` row in VRAM by task is memory NVIDIA reserves for the driver/firmware plus display/desktop surfaces that its per-process list does not attribute.
+
 ## Using Claude Code
 
 - "Set up the Windows phone tray on this PC. My Pi is at 192.168.1.10 and my user there is alex."
