@@ -109,12 +109,16 @@ class BigCursorTests(unittest.TestCase):
         def runner(cmd):
             calls.append(cmd)
             if cmd[0] == "kreadconfig6":
+                if cmd[-1] == "cursorTheme":
+                    return 0, "breeze_cursors"
                 return 0, state["size"]
-            if cmd[0] == "kwriteconfig6":
-                state["size"] = cmd[-1]
+            if cmd[0] == "plasma-apply-cursortheme":
+                state["size"] = cmd[2]
             return 0, ""
         clock = [0.0]
-        cursor = mouse.BigCursor(size=size, idle=idle, runner=runner, clock=lambda: clock[0], enabled=enabled)
+        state_path = Path(tempfile.mkdtemp()) / "cursor_size"
+        cursor = mouse.BigCursor(size=size, idle=idle, runner=runner, clock=lambda: clock[0],
+                                 enabled=enabled, state_path=state_path)
         return cursor, calls, state, clock
 
     def test_touch_boosts_then_restores_after_idle(self):
@@ -122,9 +126,7 @@ class BigCursorTests(unittest.TestCase):
         cursor.touch()
         self.assertEqual(state["size"], "64")
         self.assertTrue(cursor.big)
-        self.assertIn(["kwriteconfig6", "--notify", "--file", "kcminputrc", "--group", "Mouse",
-                       "--key", "cursorSize", "64"], calls)
-        self.assertIn(["dbus-send", "--type=signal", "/KGlobalSettings"], calls)
+        self.assertIn(["plasma-apply-cursortheme", "--size", "64", "breeze_cursors"], calls)
         count = len(calls)
         clock[0] = 10
         cursor.touch()
@@ -140,7 +142,7 @@ class BigCursorTests(unittest.TestCase):
     def test_no_change_when_already_big_or_disabled(self):
         cursor, calls, state, _ = self.make(original="96")
         cursor.touch()
-        self.assertFalse(any(c[0] == "kwriteconfig6" for c in calls))
+        self.assertFalse(any(c[0] == "plasma-apply-cursortheme" for c in calls))
         self.assertEqual(state["size"], "96")
         cursor, calls, _, _ = self.make(enabled=False)
         cursor.touch()
@@ -149,8 +151,27 @@ class BigCursorTests(unittest.TestCase):
         cursor.touch()
         self.assertEqual(calls, [])
 
+    def test_state_file_tracks_enlargement(self):
+        cursor, _, state, clock = self.make(original="24")
+        cursor.touch()
+        self.assertEqual(state["size"], "64")
+        self.assertEqual(cursor.state_path.read_text(), "24")
+        clock[0] = 31
+        cursor.maybe_restore()
+        self.assertEqual(state["size"], "24")
+        self.assertFalse(cursor.state_path.exists())
+
+    def test_stale_big_cursor_is_restored_on_start(self):
+        cursor, _, state, _ = self.make(original="64")
+        cursor.state_path.write_text("24")
+        cursor.repair()
+        self.assertEqual(state["size"], "24")
+        self.assertFalse(cursor.state_path.exists())
+
     def test_missing_kde_tools_are_ignored(self):
-        cursor = mouse.BigCursor(size=64, idle=30, runner=lambda cmd: (127, ""), enabled=True)
+        state_path = Path(tempfile.mkdtemp()) / "cursor_size"
+        cursor = mouse.BigCursor(size=64, idle=30, runner=lambda cmd: (127, ""), enabled=True,
+                                 state_path=state_path)
         cursor.touch()
         self.assertFalse(cursor.big)
 

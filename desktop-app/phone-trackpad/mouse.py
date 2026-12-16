@@ -48,6 +48,7 @@ ABS_MAX = 65535               # uinput absolute axis range; compositors map it o
 FALLBACK_GEOMETRY = {"x": 0, "y": 0, "width": 1920, "height": 1080, "total_w": 1920, "total_h": 1080}
 BIG_CURSOR = 64        # px while the TV remote is moving the pointer; MOUSE_BIG_CURSOR=0 disables
 CURSOR_IDLE = 45.0     # seconds without a TV move before the cursor size is restored
+CURSOR_STATE = Path(os.path.expanduser("~/.config/homeauto/cursor_size"))  # normal size saved while enlarged
 # Linux input key codes (KEY_*), not X keysyms.
 KEYS = {
     "enter": 28,
@@ -327,11 +328,13 @@ def run_quiet(argv):
 class BigCursor:
     """Temporarily enlarge the KDE cursor while the Magic Remote is in use.
 
-    KDE applies a cursor size change live when kcminputrc is written with --notify and
-    KGlobalSettings is signalled. Restores the original size after CURSOR_IDLE seconds.
+    Uses plasma-apply-cursortheme so KWin applies the size live, and saves the normal size
+    to a state file while enlarged so a crash or reboot cannot leave the big cursor stuck on
+    the next login. Restores the original size after CURSOR_IDLE seconds.
     """
 
-    def __init__(self, size=None, idle=None, runner=run_quiet, clock=time.monotonic, enabled=True):
+    def __init__(self, size=None, idle=None, runner=run_quiet, clock=time.monotonic, enabled=True,
+                 state_path=None):
         if size is None:
             size = os.environ.get("MOUSE_BIG_CURSOR", BIG_CURSOR)
         if idle is None:
@@ -346,13 +349,45 @@ class BigCursor:
         self.original = 0
         self.big = False
         self.last = 0.0
+        self.state_path = Path(state_path) if state_path else CURSOR_STATE
 
     def _apply(self, size):
-        self.runner([
-            "kwriteconfig6", "--notify", "--file", "kcminputrc",
-            "--group", "Mouse", "--key", "cursorSize", str(size),
-        ])
-        self.runner(["dbus-send", "--type=signal", "/KGlobalSettings"])
+        rc, theme = self.runner(["kreadconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", "cursorTheme"])
+        if rc != 0 or not theme:
+            theme = "breeze_cursors"
+        self.runner(["plasma-apply-cursortheme", "--size", str(size), theme])
+
+    def _read_state(self):
+        try:
+            value = int(self.state_path.read_text().strip())
+            return value if value > 0 else None
+        except (OSError, ValueError):
+            return None
+
+    def _write_state(self, size):
+        try:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            self.state_path.write_text(str(size))
+        except OSError:
+            pass
+
+    def _clear_state(self):
+        try:
+            self.state_path.unlink()
+        except OSError:
+            pass
+
+    def repair(self):
+        """Undo an enlargement left behind if the process died before restoring it."""
+        saved = self._read_state()
+        if saved is None or saved >= self.size:
+            self._clear_state()
+            return
+        rc, out = self.runner(["kreadconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", "cursorSize"])
+        if rc == 0 and out.isdigit() and int(out) == self.size:
+            self._apply(saved)
+            self.original = saved
+        self._clear_state()
 
     def touch(self):
         if not self.enabled:
@@ -370,7 +405,9 @@ class BigCursor:
                 return
             self.original = int(out)
             if self.original >= self.size:
+                self._clear_state()
                 return
+            self._write_state(self.original)
             self._apply(self.size)
             self.big = True
 
@@ -381,11 +418,13 @@ class BigCursor:
         with self.lock:
             if self.big and now - self.last >= self.idle:
                 self._apply(self.original)
+                self._clear_state()
                 self.big = False
 
     def start(self):
         if not self.enabled:
             return
+        self.repair()
         def loop():
             while True:
                 time.sleep(0.5)

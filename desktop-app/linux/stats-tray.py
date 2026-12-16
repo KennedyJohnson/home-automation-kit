@@ -285,7 +285,7 @@ class Collector:
         self.proc_names[pid] = (now, name)
         return name
 
-    def sample(self):
+    def sample(self, include_tasks=True):
         now = time.monotonic()
         out = {}
         cur_cpu, cur_cores = read_cpu_times()
@@ -302,7 +302,8 @@ class Collector:
         vram_by = {}
         if gpu:
             for pid, used in gpu["pids"].items():
-                vram_by[self._proc_name(pid)] = vram_by.get(self._proc_name(pid), 0) + used
+                name = self._proc_name(pid)
+                vram_by[name] = vram_by.get(name, 0) + used
             whole = sum(gpu["pids"].values())
             other = gpu["vram_used"] - whole
             if other > 96 << 20:
@@ -314,27 +315,28 @@ class Collector:
         cpu_by = {}
         ram_by = {}
         cur_procs = {}
-        try:
-            import psutil
-            dt = now - self.prev_proc_t if self.prev_proc_t else 0
-            for p in psutil.process_iter(["pid", "name", "memory_info", "cpu_times"]):
-                try:
-                    pid = p.info["pid"]
-                    mem = p.info["memory_info"]
-                    ct = p.info["cpu_times"]
-                    if mem is None or ct is None:
+        if include_tasks:
+            try:
+                import psutil
+                dt = now - self.prev_proc_t if self.prev_proc_t else 0
+                for p in psutil.process_iter(["pid", "name", "memory_info", "cpu_times"]):
+                    try:
+                        pid = p.info["pid"]
+                        mem = p.info["memory_info"]
+                        ct = p.info["cpu_times"]
+                        if mem is None or ct is None:
+                            continue
+                        name = friendly(p.info["name"] or "")
+                        ram_by[name] = ram_by.get(name, 0) + mem.rss
+                        ctot = ct.user + ct.system
+                        cur_procs[pid] = ctot
+                        if dt > 0 and pid in self.prev_procs:
+                            delta = max(0.0, ctot - self.prev_procs[pid])
+                            cpu_by[name] = cpu_by.get(name, 0) + 100.0 * delta / dt / self.cpu_count
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                         continue
-                    name = friendly(p.info["name"] or "")
-                    ram_by[name] = ram_by.get(name, 0) + mem.rss
-                    ctot = ct.user + ct.system
-                    cur_procs[pid] = ctot
-                    if dt > 0 and pid in self.prev_procs:
-                        delta = max(0.0, ctot - self.prev_procs[pid])
-                        cpu_by[name] = cpu_by.get(name, 0) + 100.0 * delta / dt / self.cpu_count
-                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                    continue
-        except Exception:
-            pass
+            except Exception:
+                pass
         out["cpu_tasks"] = sorted(cpu_by.items(), key=lambda kv: -kv[1])
         out["ram_tasks"] = sorted(ram_by.items(), key=lambda kv: -kv[1])
         self.prev_procs = cur_procs
@@ -581,11 +583,23 @@ def main():
     tray.setContextMenu(menu)
 
     def refresh():
-        st = collector.sample()
+        visible = panel.isVisible()
+        # Process scanning (psutil) and the per-task lists are only needed while the
+        # popup is open; the tray icon and tooltip use the cheap /proc + NVML sample.
+        st = collector.sample(include_tasks=visible)
         state["st"] = st
-        tray.setToolTip(tooltip_text(st))
-        tray.setIcon(QIcon(make_icon_pixmap(st)))
-        if panel.isVisible():
+        tip = tooltip_text(st)
+        if tip != state.get("tip"):
+            state["tip"] = tip
+            tray.setToolTip(tip)
+        g = st.get("gpu")
+        ram_pct = 100.0 * st["ram_used"] / st["ram_total"] if st["ram_total"] else 0.0
+        icon_key = (int(st["cpu"] // 5), int(ram_pct // 5),
+                    int(g["util"] // 5) if g else -1)
+        if icon_key != state.get("icon_key"):
+            state["icon_key"] = icon_key
+            tray.setIcon(QIcon(make_icon_pixmap(st)))
+        if visible:
             panel.st = st
             panel.update()
 
@@ -604,7 +618,7 @@ def main():
         panel.show()
         panel.raise_()
         panel.activateWindow()
-        panel.update()
+        refresh()
 
     tray.activated.connect(lambda reason: toggle_panel()
                            if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
