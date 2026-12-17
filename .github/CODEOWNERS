@@ -1,0 +1,7 @@
+# Files that decide whether a change passes, plus risky paths. Changes need Ken first.
+# GitHub only enforces this when a branch rule requires code owner review.
+/.github/ @KennedyJohnson
+/scripts/check.sh @KennedyJohnson
+/pi-hub/ @KennedyJohnson
+/phone-link/ @KennedyJohnson
+/desktop-app/ @KennedyJohnson

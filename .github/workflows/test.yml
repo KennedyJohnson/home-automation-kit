@@ -21,5 +21,4 @@ jobs:
           cache: pip
           cache-dependency-path: pi-hub/requirements.lock.txt
       - run: pip install -q -r pi-hub/requirements.lock.txt
-      - run: python pi-hub/test_smoke.py
-      - run: python pi-hub/test_presence.py
+      - run: bash scripts/check.sh

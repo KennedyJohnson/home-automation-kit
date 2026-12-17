@@ -10,6 +10,7 @@ cd ~/Documents/Github/home-automation-kit
 python3 -m venv .venv && .venv/bin/pip install -r pi-hub/requirements.lock.txt   # only if .venv is missing; never system Python
 .venv/bin/python pi-hub/test_smoke.py && .venv/bin/python pi-hub/test_presence.py   # CI runs these; each prints "... OK"
 .venv/bin/python phone-link/test_infer_groups.py; .venv/bin/python phone-link/test_sync_read.py; .venv/bin/python desktop-app/linux/test_phone_tray.py; python3 desktop-app/phone-trackpad/test_mouse.py
+bash scripts/check.sh   # all Python tests; CI runs this
 node lg-tv/pc-remote/test/ui.test.cjs   # headless TV app UI test; finds a global playwright
 cd lg-tv/launcher && npm ci && npm run build       # tsc --noEmit + vite
 ```
@@ -27,4 +28,4 @@ cd lg-tv/launcher && npm ci && npm run build       # tsc --noEmit + vite
 - `pi-hub/homeauto/frame.html` stays ES5, no CDN (Android 7 WebView).
 - On a Pi Zero 2 W never run a C/C++ build by hand; use `phone-link/build.sh` (memory guard).
 
-Done when: tests pass, `git diff` has no real IPs/MACs/tokens/names, and the changed piece's README still matches its setup steps.
+Done when: `bash scripts/check.sh` passes (plus `node lg-tv/pc-remote/test/ui.test.cjs` when touching that app), `git diff` has no real IPs/MACs/tokens/names, and the changed piece's README still matches its setup steps.
