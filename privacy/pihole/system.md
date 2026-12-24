@@ -9,3 +9,4 @@ Settings outside Pi-hole that help a Pi on an SD card. Apply by hand.
 - **Wi-Fi power save off:** `wifi.powersave = 2` on the NetworkManager Wi-Fi connection. That file also holds the Wi-Fi password, so it is not copied here.
 - **Boot waits for NTP** before services start.
 - **Services:** `pihole-FTL` and `home-automation`. The unit files for the latter are in `pi-hub/`.
+- **Pi-hole software auto-update:** `pihole-update.timer` runs `pihole -up` weekly (Monday 04:30, `pihole-update.service`) and logs failures to the journal. Unit files are in `privacy/pihole/`. This covers core, web and FTL, which `unattended-upgrades` does not touch.

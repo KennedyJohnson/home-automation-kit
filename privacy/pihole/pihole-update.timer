@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Pi-hole weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 04:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

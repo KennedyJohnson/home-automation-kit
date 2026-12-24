@@ -1,0 +1,10 @@
+# Relaunches the LG TV PC Remote app when it is not running (lg-tv/pc-remote/keepalive.sh).
+# Install: cp lg-tv/pc-remote/keepalive.sh ~/.local/bin/tv-app-keepalive.sh
+#          cp lg-tv/pc-remote/tv-app-keepalive.{service,timer} ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now tv-app-keepalive.timer
+[Unit]
+Description=Keep the LG TV PC Remote app running
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/tv-app-keepalive.sh

@@ -14,7 +14,7 @@ It's one small Python service (aiohttp). No Home Assistant, no database, no buil
 - **Home controls page** (`/home`): just the device column, handy as a phone home screen app.
 - **TV remote page** (`/remote`): see [lg-tv](../lg-tv).
 - **Alerts** through [ntfy.sh](https://ntfy.sh): door left unlocked, a device that stopped answering, lock battery low, the service crashing. Deduped so it doesn't spam you.
-- **Optional:** daily nature photo from Unsplash on the dashboard, step counts and reminders from your iPhone, auto-deploy from GitHub, and a dead-man switch that alerts you if the Pi goes quiet.
+- **Optional:** daily nature photo from Unsplash on the dashboard, a Spotify now-playing card with play/pause/skip controls, step counts and reminders from your iPhone, auto-deploy from GitHub, and a dead-man switch that alerts you if the Pi goes quiet.
 
 ## What you need
 
@@ -47,9 +47,11 @@ It's one small Python service (aiohttp). No Home Assistant, no database, no buil
    ssh -t you@your-pi.local ~/home-automation/setup_secrets.sh
    sudo systemctl restart home-automation
    ```
-   It asks for your SmartRent login (skip if you don't have it) and an ntfy topic, and makes three tokens: the main `API_TOKEN` for your phone and PC, a `FRAME_TOKEN` for the wall frame and a `TV_TOKEN` for the TV launcher. The frame and TV tokens can switch lights and lock the door but can never unlock it.
+   It asks for your SmartRent login (skip if you don't have it), an ntfy topic and an optional Spotify cookie, and makes three tokens: the main `API_TOKEN` for your phone and PC, a `FRAME_TOKEN` for the wall frame and a `TV_TOKEN` for the TV launcher. The frame and TV tokens can switch lights and lock the door but can never unlock it.
 
-   Optional lines you can add to `~/home-automation/secrets.env` by hand: `FRAME_ICS_URLS="..."` (private iCal links for the calendar), `UNSPLASH_ACCESS_KEY=...`, `NTFY_HEARTBEAT_TOPIC=...`.
+   Optional lines you can add to `~/home-automation/secrets.env` by hand: `FRAME_ICS_URLS="..."` (private iCal links for the calendar), `UNSPLASH_ACCESS_KEY=...`, `NTFY_HEARTBEAT_TOPIC=...`, `SPOTIFY_COOKIE=sp_dc=...` (the `sp_dc` cookie from a signed-in open.spotify.com browser session; the dashboard then shows a now-playing card).
+
+   The Spotify card uses the unofficial `spotapi` Python library and a Spotify Connect session named "Home Automation". The dashboard controls follow the player's active device.
 
 6. **Open the dashboard** at `http://<pi-ip>:8765/` and paste the API token. It's saved in that browser only.
 

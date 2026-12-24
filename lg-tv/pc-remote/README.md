@@ -72,6 +72,24 @@ The token is stored in the app's `localStorage` on the TV so you only enter it
 once. It is sent in the `Authorization: Bearer` header, never in a URL, and is
 never logged.
 
+### 4. Keep the app running (optional)
+
+webOS does not auto-launch apps, so after a TV power cycle or a PC reboot the
+Magic Remote stops moving the PC pointer until you open PC Remote again.
+`keepalive.sh` checks whether the app is running and launches it if not; a TV
+that is off or unreachable is treated as normal and exits quietly.
+
+```bash
+cp keepalive.sh ~/.local/bin/tv-app-keepalive.sh && chmod +x ~/.local/bin/tv-app-keepalive.sh
+cp tv-app-keepalive.service tv-app-keepalive.timer ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now tv-app-keepalive.timer
+```
+
+The timer checks every 2 minutes. The script defaults to the `mytv` ares device
+from step 2 and the app ID `com.homeautomationkit.pcremote`; set
+`PCREMOTE_DEVICE` (or `PCREMOTE_APP_ID`) in the service environment if yours
+differ. Needs the `ares` CLI that Developer Mode setup already installs.
+
 ### 3. Try it
 
 Move the remote: the PC pointer follows. Press OK (click/tap) on the remote to
@@ -107,6 +125,9 @@ extend it; see [../README.md](../README.md#keep-developer-mode-alive).
   the picture as app video, so it may skip the PC/Game Optimizer picture mode and
   the input-specific settings you configured. Expect slightly different picture
   and latency than selecting HDMI 1 directly.
+- **Screensaver blocked while open.** The app declines webOS's screensaver
+  request (`registerScreenSaverRequest` / `responseScreenSaverRequest`) while
+  it is visible, so the TV does not show its idle prompt over the PC picture.
 - **The TV pointer stays visible.** webOS draws the Magic Remote pointer above
   every app and a page cannot hide it, so you see the system pointer as well as
   the PC's. Hiding the CSS cursor does not remove it.
@@ -123,6 +144,7 @@ extend it; see [../README.md](../README.md#keep-developer-mode-alive).
 
 | TV app call | PC endpoint |
 |---|---|
+| startup and offline retry (every 3 s) | `GET /api/ping` |
 | pointer (coalesced per animation frame) | `POST /api/abs {x, y}` with 0..1 over the TV display |
 | click / long press / Green | `POST /api/click {button: "left"\|"right"}` |
 | wheel | `POST /api/scroll {dy}` |
@@ -131,8 +153,10 @@ The server answers CORS preflight so the TV's own origin can POST, and still
 requires the token on every call. Positions are coalesced per animation frame
 and the latest one replaces a queued position while a request is in flight. The
 bridge sends one request at a time, in order, so a click waits for the position
-before it and lands on target. The app never uses `/api/key`; Back is handled
-locally so it only closes Settings.
+before it and lands on target. Each request gives up after 3 s so a dropped
+connection cannot stall the queue, and the app checks `/api/ping` on startup and
+every 3 s while offline, so it reconnects without waiting for pointer input.
+The app never uses `/api/key`; Back is handled locally so it only closes Settings.
 
 ## How the absolute pointer works
 

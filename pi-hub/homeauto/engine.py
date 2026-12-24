@@ -20,6 +20,7 @@ from astral import LocationInfo
 from astral.sun import sun
 
 from .drivers import KasaDevice, SmartRentLock, SmartRentThermostat, build_devices
+from .spotify import Spotify
 
 log = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -227,6 +228,7 @@ class Engine:
         self._lock_calls = {"lock": collections.deque(), "unlock": collections.deque()}
         self._bg = set()  # strong refs to fire-and-forget tasks (the loop only holds them weakly)
         self.frame = self.tv = None  # set by api.make_app
+        self.spotify = Spotify()
         self._pi_cache = self._wx_cache = None  # (monotonic time, data)
         self._wx_stations = None
         self._last_sweep = 0
@@ -1022,4 +1024,6 @@ class Engine:
         if self.frame:
             loops.append(("frame_watch", self.frame.watch_loop))
             loops.append(("unsplash", self.frame.unsplash_loop))
+        if self.spotify.configured:
+            loops.append(("spotify", self.spotify.run))
         return [asyncio.create_task(self._supervise(n, f)) for n, f in loops]

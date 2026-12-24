@@ -29,7 +29,12 @@ Two things that keep data at home:
 3. Add the blocklists from `pihole/adlists.txt` and the allow/deny rules from `pihole/domains.tsv` (web UI, or `pihole allow` / `pihole deny`). Then `pihole reloadlists`.
 4. Make the groups in `pihole/groups-clients.md` and move your plugs and frame into them.
 5. Apply the SD card friendly settings in `pihole/system.md` (logs in RAM, capped journal).
-6. In your router, set the DHCP DNS server to the Pi's IP.
+6. Optional: update Pi-hole core, web and FTL weekly with the timer in `pihole/`:
+   ```bash
+   sudo cp pihole/pihole-update.service pihole/pihole-update.timer /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now pihole-update.timer
+   ```
+7. In your router, set the DHCP DNS server to the Pi's IP.
 
 `pihole/ftl-config.txt` is my full FTL config (credentials removed) if you want to compare.
 

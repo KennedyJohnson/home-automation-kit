@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Pi-hole (core, web, FTL)
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pihole -up
+TimeoutStartSec=900

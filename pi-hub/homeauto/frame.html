@@ -189,6 +189,8 @@ body.night #calwrap:after { background:linear-gradient(to top, #121212, rgba(18,
 .chip .ok { color:var(--ok); } .chip .warn { color:var(--acc); } .chip .bad { color:var(--bad); } .chip b { color:var(--ink); font-weight:500; }
 #status.tap { color:var(--sub); }
 .tile .err { font-size:13px; color:var(--bad); margin-left:8px; }
+#spotify .spbar { height:3px; background:var(--line); border-radius:2px; margin:0 0 8px; overflow:hidden; }
+#spotify .spbar i { display:block; height:100%; background:var(--acc); }
 .crow { display:-webkit-flex; display:flex; -webkit-justify-content:space-between; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); font-size:18px; }
 .crow span:first-child { min-width:0; } .crow .r { color:var(--sub); margin-left:12px; white-space:nowrap; }
 .crow .r.ok { color:var(--ok); } .crow .r.bad { color:var(--bad); }
@@ -238,7 +240,7 @@ html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto
       <div class="cd"><b id="nc" class="num"></b><span id="nu"></span></div></div></div>
     <div id="cols">
       <div id="calcol"><div class="label">Calendar</div><div id="calwrap"><div id="cal"></div></div></div>
-      <div id="homecol"><div class="label">Home<span id="scroff">🌙 Screen off</span></div><div id="dev"></div><div id="tvrow"></div><div id="pi"></div><div id="status"></div></div>
+      <div id="homecol"><div class="label">Home<span id="scroff">🌙 Screen off</span></div><div id="spotify"></div><div id="dev"></div><div id="tvrow"></div><div id="pi"></div><div id="status"></div></div>
     </div>
     <div id="fcsec" class="sec"><div id="fc"></div></div>
   </div>
@@ -732,6 +734,39 @@ html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto
     if (d.problems && d.problems.length) chip("Problems", String(d.problems.length), "bad");
     $("pi").innerHTML = out.join("");
   }
+  function renderSpotify(s) {
+    var el = $("spotify");
+    if (!s || !s.configured) { el.innerHTML = ""; return; }
+    var connected = !!s.connected, playing = !!s.playing, title = s.track || "";
+    var head = title || "Spotify";
+    var sub = title ? ((s.artist || "") + (s.album ? " · " + s.album : "")) :
+      (connected ? "Nothing playing" : (s.error === "login_expired" ? "Sign-in expired" :
+        (s.error === "unavailable" ? "Spotapi unavailable" : (s.error === "connection error" ? "Offline" : "Waiting for Spotify"))));
+    var buttons = "";
+    if (connected) {
+      buttons = '<div class="step" role="button" data-sp="previous" aria-label="Previous">&#9198;</div>' +
+        '<div class="step" role="button" data-sp="toggle" aria-label="' + (playing ? "Pause" : "Play") + '">' + (playing ? "&#10074;&#10074;" : "&#9654;") + '</div>' +
+        '<div class="step" role="button" data-sp="next" aria-label="Next">&#9197;</div>';
+    }
+    var out = '<div class="tile wide' + (playing ? " on" : "") + '"><span class="ic">&#127925;</span><div class="nm">' +
+      esc(head) + '<small>' + esc(sub) + '</small></div>' + buttons + '</div>';
+    if (connected && s.duration_ms > 0) {
+      var pct = Math.max(0, Math.min(100, Math.round(100 * (s.progress_ms || 0) / s.duration_ms)));
+      out += '<div class="spbar"><i style="width:' + pct + '%"></i></div>';
+    }
+    el.innerHTML = out;
+  }
+  function refreshSpotify() {
+    req("GET", "/spotify.json", null, function (err, d) { if (!err) renderSpotify(d); });
+  }
+  $("spotify").onclick = function (e) {
+    var b = e.target;
+    while (b && b !== this && !b.getAttribute("data-sp")) b = b.parentNode;
+    if (!b || b === this) return;
+    e.stopPropagation();
+    b.className += " busy";
+    req("POST", "/spotify/" + b.getAttribute("data-sp"), null, function () { setTimeout(refreshSpotify, 600); });
+  };
   function dayTime(iso) {
     var t = parse(iso), n = new Date(now());
     return (t.toDateString() === n.toDateString() ? "" : DAYS[t.getDay()] + " ") + ampm(t);
@@ -949,15 +984,16 @@ html.homeonly, html.homeonly body { height:auto; min-height:100vh; overflow:auto
     stopTimers();
     if (HOME_ONLY) {  // Home controls only: no photos, calendar or /frame.json (that one tells the Pi the wall frame is alive)
       document.documentElement.className += " homeonly";
-      tick(); refreshHome(); refreshTv();
-      timers.push(setInterval(tick, 10000), setInterval(refreshHome, 20000), setInterval(refreshTv, 20000));
+      tick(); refreshHome(); refreshTv(); refreshSpotify();
+      timers.push(setInterval(tick, 10000), setInterval(refreshHome, 20000), setInterval(refreshTv, 20000),
+                  setInterval(refreshSpotify, 15000));
       return;
     }
     if (window.Kiosk && Kiosk.setToken) Kiosk.setToken(token);  // lets the kiosk app run the screen schedule
-    tick(); refreshHome(); refreshFrame();
+    tick(); refreshHome(); refreshFrame(); refreshSpotify();
     timers.push(setInterval(tick, 10000), setInterval(refreshHome, 60000),
                 setInterval(refreshFrame, 5 * 60000), setInterval(nextPhoto, 30000),
-                setInterval(renderCalendar, 5 * 60000));
+                setInterval(renderCalendar, 5 * 60000), setInterval(refreshSpotify, 15000));
   }
   // Reload once a day (picks up page updates, frees WebView memory).
   setTimeout(function () { location.reload(); }, 24 * 3600 * 1000);

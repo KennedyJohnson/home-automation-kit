@@ -11,6 +11,7 @@ if [ -n "$em" ]; then
   read -r -p "SmartRent 2FA token (blank if none): " tfa
 fi
 read -r -p "ntfy.sh topic for alerts (blank for none; pick something long and random): " ntfy
+read -r -s -p "Spotify cookie (sp_dc=..., blank to skip the now-playing card): " spot; echo
 gen() { head -c 24 /dev/urandom | base64 | tr -d '/+='; }
 tok=$(gen); frame_tok=$(gen); tv_tok=$(gen)
 # The service always loads this credential, so it is created even when empty.
@@ -23,6 +24,7 @@ umask 077
   echo "FRAME_TOKEN=$frame_tok"  # wall frame: read + lights/thermostat/lock, never unlock
   echo "TV_TOKEN=$tv_tok"        # TV launcher: same limits as the frame
   echo "NTFY_TOPIC=$ntfy"
+  if [ -n "$spot" ]; then echo "SPOTIFY_COOKIE=$spot"; fi
   echo "# FRAME_ICS_URLS=\"https://... https://...\"   # private iCal links for the dashboard calendar"
 } > "$f"
 chmod 600 "$f"  # umask only applies to new files
