@@ -51,8 +51,8 @@ KIOSK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 
 FRAME_ALLOWED = re.compile(
-    r"^(GET /(dashboard\.json|frame\.json|frame/screen|frame/photo/[^/]+|frame/kiosk\.(json|apk))"
-    r"|POST /frame/screen/off|POST /device/[^/]+/(on|off|set|lock)|POST /group/[^/]+/(on|off))$"
+    r"^(GET /(dashboard\.json|frame\.json|frame/screen|frame/photo/[^/]+|frame/kiosk\.(json|apk)|spotify\.json)"
+    r"|POST /(frame/screen/off|device/[^/]+/(on|off|set|lock)|group/[^/]+/(on|off)|spotify/(toggle|play|pause|next|previous)))$"
 )
 # The LG TV launcher: read the dashboard and today's photo, switch lights/groups, set the thermostat, lock the
 # door. Like the frame, it can never unlock or change presence.
@@ -235,6 +235,17 @@ def make_app(engine):
             await engine.dashboard(), headers={"Cache-Control": "no-store"}
         )
 
+    async def spotify_json(_):
+        return web.json_response(
+            engine.spotify.snapshot(), headers={"Cache-Control": "no-store"}
+        )
+
+    async def spotify_action(r):
+        return web.json_response(
+            await engine.spotify.action(r.match_info["action"]),
+            headers={"Cache-Control": "no-store"},
+        )
+
     frame = engine.frame = Frame(engine)  # engine runs frame.watch_loop
 
     async def frame_json(_):
@@ -412,6 +423,8 @@ def make_app(engine):
             web.get("/dashboard", frame_page),
             web.get("/home", frame_page),
             web.get("/dashboard.json", dashboard_json),
+            web.get("/spotify.json", spotify_json),
+            web.post("/spotify/{action}", spotify_action),
             web.get("/frame", frame_page),
             web.get("/frame.json", frame_json),
             web.get("/frame/photo/{name}", frame_photo),

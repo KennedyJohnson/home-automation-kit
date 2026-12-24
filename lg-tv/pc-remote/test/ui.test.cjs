@@ -93,7 +93,8 @@ async function waitForCall(page, needle) {
   );
 }
 
-async function openConfigured(browser, base) {
+async function openConfigured(browser, base, flags) {
+  flags = flags || {};
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const page = await context.newPage();
   page.on("console", (msg) => {
@@ -103,6 +104,7 @@ async function openConfigured(browser, base) {
   await page.addInitScript(() => {
     window.__calls = [];
     window.__fail = false;
+    window.__hang = false;
     window.__delay = 0;
     window.fetch = function (url, opts) {
       opts = opts || {};
@@ -113,6 +115,7 @@ async function openConfigured(browser, base) {
         body: opts.body || null
       });
       if (window.__fail) return Promise.reject(new TypeError("network down"));
+      if (window.__hang) return new Promise(function () {});
       const response = { ok: true, status: 200, json: function () { return Promise.resolve({ ok: true }); } };
       if (window.__delay) {
         return new Promise(function (resolve) {
@@ -128,6 +131,12 @@ async function openConfigured(browser, base) {
     (args) => window.localStorage.setItem(args[0], args[1]),
     [STORAGE_KEY, config]
   );
+  if (flags.fail || flags.hang) {
+    await page.addInitScript((f) => {
+      if (f.fail) window.__fail = true;
+      if (f.hang) window.__hang = true;
+    }, { fail: !!flags.fail, hang: !!flags.hang });
+  }
   await page.reload();
   return { context, page };
 }
@@ -149,7 +158,7 @@ async function run() {
 
   try {
     // -- static checks -------------------------------------------------------------------------
-    const jsFiles = ["js/normalize.js", "js/bridge.js", "js/pointer.js", "js/settings.js", "js/app.js"];
+    const jsFiles = ["js/normalize.js", "js/screensaver.js", "js/bridge.js", "js/pointer.js", "js/settings.js", "js/app.js"];
     const appinfo = JSON.parse(fs.readFileSync(path.join(APP_DIR, "appinfo.json"), "utf8"));
     await check("appinfo is a 1920x1080 GIP web app with network permission", () => {
       assert.strictEqual(appinfo.type, "web");
@@ -176,6 +185,43 @@ async function run() {
       assert.ok(large.slice(1, 4).toString() === "PNG");
       assert.strictEqual(small.readUInt32BE(16), 80);
       assert.strictEqual(large.readUInt32BE(16), 130);
+    });
+
+    await check("declines webOS screen saver requests while visible", async () => {
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        window.__luna = [];
+        window.WebOSServiceBridge = function () {
+          this.call = function (uri, payload) {
+            window.__luna.push({ uri: uri, payload: JSON.parse(payload) });
+            if (uri.indexOf("registerScreenSaverRequest") >= 0) {
+              window.__screensaverBridge = this;
+            }
+          };
+        };
+        window.fetch = function () {
+          return Promise.resolve({ ok: true, status: 200 });
+        };
+      });
+      await page.goto(base + "/index.html");
+      await page.waitForFunction(() =>
+        (window.__luna || []).some((c) => c.uri.indexOf("registerScreenSaverRequest") >= 0)
+      );
+      const register = await page.evaluate(() =>
+        window.__luna.filter((c) => c.uri.indexOf("registerScreenSaverRequest") >= 0)[0]
+      );
+      assert.strictEqual(register.payload.subscribe, true);
+      await page.evaluate(() => {
+        window.__screensaverBridge.onservicecallback(JSON.stringify({ returnValue: true, state: "Active", timestamp: "123" }));
+      });
+      const response = await page.evaluate(() =>
+        window.__luna.filter((c) => c.uri.indexOf("responseScreenSaverRequest") >= 0)[0]
+      );
+      assert.ok(response, "no responseScreenSaverRequest call");
+      assert.strictEqual(response.payload.ack, false);
+      assert.strictEqual(response.payload.timestamp, "123");
+      await context.close();
     });
 
     // -- first run: settings panel -------------------------------------------------------------
@@ -248,6 +294,15 @@ async function run() {
     // -- pointer, clicks, scroll ---------------------------------------------------------------
     {
       const { context, page } = await openConfigured(browser, base);
+      await waitForCall(page, "/api/ping");
+      await check("opening the app probes /api/ping with the token", async () => {
+        const pings = (await callsOf(page)).filter((call) => call.url.indexOf("/api/ping") >= 0);
+        assert.ok(pings.length >= 1, "no /api/ping call");
+        assert.strictEqual(pings[0].method, "GET");
+        assert.strictEqual(pings[0].url, "http://" + HOST + "/api/ping");
+        assert.strictEqual(pings[0].headers.Authorization, "Bearer " + TOKEN);
+        assert.ok(pings[0].url.indexOf(TOKEN) < 0, "token leaked into ping URL");
+      });
 
       await page.mouse.move(480, 270);
       await waitForCall(page, "/api/abs");
@@ -391,6 +446,62 @@ async function run() {
       await check("the next input retries and clears the offline banner", async () => {
         const text = await page.textContent("#status");
         assert.ok(text.indexOf("Couldn't reach") < 0, text);
+      });
+      await context.close();
+    }
+
+    // -- startup offline and stalled requests --------------------------------------------------
+    {
+      const { context, page } = await openConfigured(browser, base, { fail: true });
+      await page.waitForFunction(
+        () => document.getElementById("status").textContent.indexOf("Couldn't reach") >= 0,
+        null,
+        { timeout: 5000 }
+      );
+      await check("a PC that is unreachable at startup shows the offline banner quickly", async () => {
+        const text = await page.textContent("#status");
+        assert.ok(text.indexOf("Couldn't reach the PC") >= 0, text);
+        const pings = (await callsOf(page)).filter((call) => call.url.indexOf("/api/ping") >= 0);
+        assert.ok(pings.length >= 1, "no startup ping");
+      });
+      await page.evaluate(() => { window.__fail = false; });
+      await page.waitForFunction(
+        () => document.getElementById("status").textContent.indexOf("Couldn't reach") < 0,
+        null,
+        { timeout: 5000 }
+      );
+      await check("the app reconnects on its own when the PC comes back", async () => {
+        const text = await page.textContent("#status");
+        assert.ok(text === "Connected" || text.indexOf("No HDMI signal") >= 0, text);
+        const pings = (await callsOf(page)).filter((call) => call.url.indexOf("/api/ping") >= 0);
+        assert.ok(pings.length >= 2, "no retry ping: " + pings.length);
+      });
+      await context.close();
+    }
+    {
+      const { context, page } = await openConfigured(browser, base);
+      await waitForCall(page, "/api/ping");
+      await page.evaluate(() => { window.__hang = true; });
+      await page.mouse.move(200, 200);
+      await page.mouse.move(300, 300);
+      await page.waitForFunction(
+        () => document.getElementById("status").textContent.indexOf("Couldn't reach") >= 0,
+        null,
+        { timeout: 5000 }
+      );
+      await check("a stalled request times out instead of hanging the queue", async () => {
+        assert.ok((await page.textContent("#status")).indexOf("Couldn't reach") >= 0);
+      });
+      await page.evaluate(() => { window.__hang = false; });
+      await page.mouse.move(320, 320);
+      await page.mouse.move(340, 340);
+      await page.waitForFunction(
+        () => document.getElementById("status").textContent.indexOf("Couldn't reach") < 0,
+        null,
+        { timeout: 5000 }
+      );
+      await check("input works again after a timed-out request", async () => {
+        assert.ok((await page.textContent("#status")).indexOf("Couldn't reach") < 0);
       });
       await context.close();
     }

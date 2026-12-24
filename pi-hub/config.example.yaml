@@ -34,7 +34,9 @@ devices:
     host: 192.168.1.53
     tuya_id: your-tuya-device-id
     note: manual only, turned off when you leave
-  # SmartRent (common in apartments). Delete these if you don't have it.
+  # SmartRent (common in apartments). If you don't have it, delete front_door, thermostat and
+  # leak_sensor here AND remove front_door from away_actions.lock, delete the away_actions.thermostat
+  # block, and delete night_lock; otherwise startup validation rejects the unknown device names.
   front_door:
     type: smartrent_lock
     smartrent_name: ""        # part of the lock's name in SmartRent; empty = the only lock

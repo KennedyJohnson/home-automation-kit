@@ -39,7 +39,6 @@ class KasaDevice(Device):
     async def _run(self, fn):
         if self._lock is None:
             self._lock = asyncio.Lock()
-        self._retiring = set()  # close-later tasks for retired sessions (strong refs)
         async with self._lock:  # the KP401 fails on parallel connections
             async with asyncio.timeout(90):
                 return await self._run_locked(fn)
@@ -285,6 +284,7 @@ class SmartRentHub:
         self._api = None
         self._session = None
         self._lock = asyncio.Lock()
+        self._retiring = set()  # sessions kept open to RETIRE_AFTER (strong refs, or the task is collected)
 
     RETIRE_AFTER = 60  # seconds an old session stays open after a re-login, so calls still using it can finish
 

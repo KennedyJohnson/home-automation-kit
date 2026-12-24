@@ -20,6 +20,7 @@ from astral import LocationInfo
 from astral.sun import sun
 
 from .drivers import KasaDevice, SmartRentLock, SmartRentThermostat, build_devices
+from .spotify import Spotify
 
 log = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -227,6 +228,7 @@ class Engine:
         self._lock_calls = {"lock": collections.deque(), "unlock": collections.deque()}
         self._bg = set()  # strong refs to fire-and-forget tasks (the loop only holds them weakly)
         self.frame = self.tv = None  # set by api.make_app
+        self.spotify = Spotify()
         self._pi_cache = self._wx_cache = None  # (monotonic time, data)
         self._wx_stations = None
         self._last_sweep = 0
@@ -260,15 +262,28 @@ class Engine:
 
     # ---- state (atomic, survives restarts)
     def _load(self):
-        try:
-            return json.load(open(STATE))
-        except Exception:
-            return {}
+        for path in (STATE, STATE + ".bak"):
+            try:
+                with open(path) as f:
+                    return json.load(f)
+            except FileNotFoundError:
+                continue
+            except Exception as e:
+                log.warning("state file %s unreadable (%s); %s", path, type(e).__name__,
+                            "trying the backup" if path == STATE else "starting empty")
+        return {}
 
     def _save(self, **kv):
         s = self._load()
         s.update(kv)
         s = {k: v for k, v in s.items() if v is not None}
+        try:
+            if os.path.exists(STATE):
+                with open(STATE) as f:
+                    json.load(f)  # only rotate a valid current state; never overwrite .bak with a corrupt file
+                shutil.copyfile(STATE, STATE + ".bak")
+        except Exception:
+            pass
         tmp = STATE + ".tmp"
         with open(tmp, "w") as f:
             json.dump(s, f)
@@ -1022,4 +1037,6 @@ class Engine:
         if self.frame:
             loops.append(("frame_watch", self.frame.watch_loop))
             loops.append(("unsplash", self.frame.unsplash_loop))
+        if self.spotify.configured:
+            loops.append(("spotify", self.spotify.run))
         return [asyncio.create_task(self._supervise(n, f)) for n, f in loops]

@@ -7,7 +7,7 @@ import tempfile
 import yaml
 from aiohttp.test_utils import TestClient, TestServer
 
-os.environ.update(API_TOKEN="t", FRAME_TOKEN="f", TV_TOKEN="v", NTFY_TOPIC="", NTFY_HEARTBEAT_TOPIC="")
+os.environ.update(API_TOKEN="t", FRAME_TOKEN="f", TV_TOKEN="v", NTFY_TOPIC="", NTFY_HEARTBEAT_TOPIC="", SPOTIFY_COOKIE="")
 from homeauto import engine as engine_mod  # noqa: E402
 from homeauto.api import make_app  # noqa: E402
 
@@ -28,15 +28,32 @@ async def main():
             assert r.status == 200, (path, r.status)
         assert (await c.get("/status")).status == 401, "no token must be refused"
         main_tok, frame_tok = {"Authorization": "Bearer t"}, {"Authorization": "Bearer f"}
-        for path in ("/status", "/dashboard.json", "/frame.json"):
+        for path in ("/status", "/dashboard.json", "/frame.json", "/spotify.json"):
             r = await c.get(path, headers=main_tok)
             assert r.status == 200, (path, r.status, await r.text())
             await r.json()
         assert (await c.get("/dashboard.json", headers=frame_tok)).status == 200
+        r = await c.get("/spotify.json", headers=frame_tok)
+        assert r.status == 200 and (await r.json())["configured"] is False
+        assert (await c.post("/spotify/toggle", headers=frame_tok)).status == 400, "unconfigured Spotify action is a 400"
+        assert (await c.post("/spotify/nope", headers=main_tok)).status == 400, "unknown Spotify action is a 400"
+        from homeauto.spotify import Spotify
+        sp = Spotify()
+        sp._player = type("P", (), {
+            "is_ready": True,
+            "state": type("S", (), {"is_playing": True, "track": type("T", (), {"name": "Song", "artist": "Artist", "album": "Album"})(),
+                                    "position_ms": 1200, "duration_ms": 60000, "active_device_id": "d1"})(),
+            "devices": (type("D", (), {"id": "d1", "name": "Speaker", "volume_percent": 42})(),),
+        })()
+        snap = sp.snapshot()
+        assert snap["connected"] and snap["playing"] and snap["track"] == "Song" and snap["artist"] == "Artist" and snap["device"] == "Speaker"
+        assert snap["progress_ms"] == 1200 and snap["duration_ms"] == 60000
         assert (await c.get("/frame/kiosk.json", headers=frame_tok)).status in (200, 404), "frame token may fetch kiosk updates"
         assert (await c.get("/frame/kiosk.apk")).status == 401, "kiosk APK needs a token"
         assert (await c.post("/presence/away", headers=frame_tok)).status == 403, "frame token must not set presence"
         tv = {"Authorization": "Bearer v"}
+        assert (await c.get("/spotify.json", headers=tv)).status == 403
+        assert (await c.post("/spotify/toggle", headers=tv)).status == 403
         r = await c.get("/dashboard.json", headers=tv)
         assert r.status == 200 and r.headers.get("Access-Control-Allow-Origin") == "*", r.status
         assert "photo" in await r.json()

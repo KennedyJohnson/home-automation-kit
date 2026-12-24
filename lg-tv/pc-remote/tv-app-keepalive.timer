@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the LG TV PC Remote app every 2 minutes
+
+[Timer]
+OnStartupSec=1min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
