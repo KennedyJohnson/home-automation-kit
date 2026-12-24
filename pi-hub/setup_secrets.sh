@@ -18,10 +18,14 @@ read -r -p "ntfy.sh topic for alerts (blank for none; pick something long and ra
 read -r -s -p "Spotify cookie (sp_dc=..., blank keeps existing): " spot; echo
 gen() { head -c 24 /dev/urandom | base64 | tr -d '/+='; }
 tok=$(gen); frame_tok=$(gen); tv_tok=$(gen)
-# Keep optional keys not managed by this script.
+# Keep optional keys and existing tokens not being rotated: rerunning for a Spotify cookie must
+# not disconnect Shortcuts, the wall frame or the TV.
 if [ -f "$f" ]; then
   grep -Ev '^(SMARTRENT_EMAIL|SMARTRENT_TFA|API_TOKEN|FRAME_TOKEN|TV_TOKEN|NTFY_TOPIC|SPOTIFY_COOKIE)=' "$f" > "$tmp" || true
   [ -n "$spot" ] || spot=$(sed -n 's/^SPOTIFY_COOKIE=//p' "$f" | head -1)
+  old=$(sed -n 's/^API_TOKEN=//p' "$f" | head -1); [ -z "$old" ] || tok=$old
+  old=$(sed -n 's/^FRAME_TOKEN=//p' "$f" | head -1); [ -z "$old" ] || frame_tok=$old
+  old=$(sed -n 's/^TV_TOKEN=//p' "$f" | head -1); [ -z "$old" ] || tv_tok=$old
 fi
 # The service always loads this credential, so it is created even when empty.
 sudo mkdir -p /etc/credstore.encrypted

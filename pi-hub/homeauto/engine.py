@@ -279,8 +279,10 @@ class Engine:
         s = {k: v for k, v in s.items() if v is not None}
         try:
             if os.path.exists(STATE):
+                with open(STATE) as f:
+                    json.load(f)  # only rotate a valid current state; never overwrite .bak with a corrupt file
                 shutil.copyfile(STATE, STATE + ".bak")
-        except OSError:
+        except Exception:
             pass
         tmp = STATE + ".tmp"
         with open(tmp, "w") as f:

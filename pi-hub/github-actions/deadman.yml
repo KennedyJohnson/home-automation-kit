@@ -15,6 +15,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      actions: write
+      issues: write
     steps:
       - name: Check heartbeat
         env:
@@ -25,12 +28,20 @@ jobs:
           recent=$(curl -fsS -m 20 "https://ntfy.sh/$HB/json?poll=1&since=45m" | grep -c '"event":"message"' || true)
           older=$(curl -fsS -m 20 "https://ntfy.sh/$HB/json?poll=1&since=12h" | grep -c '"event":"message"' || true)
           echo "heartbeats: last 45m=$recent, last 12h=$older"
+          open=$(gh issue list --state open --search 'Home automation offline in:title' --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [ "$recent" -eq 0 ] && [ "$older" -gt 0 ]; then
-            curl -fsS -m 20 -H "Priority: urgent" -H "Title: Home automation offline" \
-              -d "No heartbeat from the Pi for 45+ minutes (power, network, or the service is stuck)." \
-              "https://ntfy.sh/$ALERT" >/dev/null
-            echo "alert sent"
+            if [ -z "$open" ]; then
+              curl -fsS -m 20 -H "Priority: urgent" -H "Title: Home automation offline" \
+                -d "No heartbeat from the Pi for 45+ minutes (power, network, or the service is stuck)." \
+                "https://ntfy.sh/$ALERT" >/dev/null || true
+              gh issue create --title "Home automation offline" --body "No heartbeat from the Pi for 45+ minutes. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null || true
+              echo "alert sent"
+            fi
+          elif [ "$recent" -gt 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "Heartbeats are back." >/dev/null || true
           fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Keep the schedule alive
         # GitHub can disable scheduled workflows after 60 days without repo activity;
         # re-enabling resets that timer.
