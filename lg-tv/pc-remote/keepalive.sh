@@ -8,10 +8,19 @@ APP_ID="${PCREMOTE_APP_ID:-com.homeautomationkit.pcremote}"
 
 # ares-inspect attaches to a running app and prints "Application Debugging";
 # a missing app fails fast with "not exist". The TV being off is normal: exit 0.
-probe=$(timeout 10 ares-inspect -d "$DEVICE" "$APP_ID" 2>&1) && grep -q "Application Debugging" <<<"$probe" && exit 0
-grep -qE "EHOSTUNREACH|ENETUNREACH|No route|timed out|not exist" <<<"$probe" && exit 0
+# Unreachable patterns and a timeout (exit 124) on either call mean the TV is off, not a failure.
+UNREACHABLE="EHOSTUNREACH|ENETUNREACH|ECONNREFUSED|Connection refused|ETIMEDOUT|No route|timed out"
+probe=$(timeout 10 ares-inspect -d "$DEVICE" "$APP_ID" 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && grep -q "Application Debugging" <<<"$probe"; then
+  exit 0
+fi
+if [ "$rc" -eq 124 ] || grep -qE "$UNREACHABLE" <<<"$probe"; then
+  exit 0
+fi
 out=$(timeout 20 ares-launch -d "$DEVICE" "$APP_ID" 2>&1); rc=$?
 if [ "$rc" -ne 0 ]; then
-  grep -qE "EHOSTUNREACH|ENETUNREACH|No route|timed out" <<<"$out" && exit 0
+  if [ "$rc" -eq 124 ] || grep -qE "$UNREACHABLE" <<<"$out"; then
+    exit 0
+  fi
   echo "$out" >&2; exit "$rc"
 fi

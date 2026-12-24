@@ -72,6 +72,21 @@ The token is stored in the app's `localStorage` on the TV so you only enter it
 once. It is sent in the `Authorization: Bearer` header, never in a URL, and is
 never logged.
 
+### 3. Try it
+
+Move the remote: the PC pointer follows. Press OK (click/tap) on the remote to
+left click. Hold it about half a second, or press **Green**, for a right click.
+Roll the wheel to scroll.
+
+| Input | Does |
+|---|---|
+| Pointer move | move the PC pointer |
+| OK / click | left click |
+| Hold OK ~0.55 s, or Green | right click |
+| Wheel | scroll |
+| Red | open Settings |
+| Back | close Settings (otherwise Back leaves the app to the TV) |
+
 ### 4. Keep the app running (optional)
 
 webOS does not auto-launch apps, so after a TV power cycle or a PC reboot the
@@ -89,21 +104,6 @@ The timer checks every 2 minutes. The script defaults to the `mytv` ares device
 from step 2 and the app ID `com.homeautomationkit.pcremote`; set
 `PCREMOTE_DEVICE` (or `PCREMOTE_APP_ID`) in the service environment if yours
 differ. Needs the `ares` CLI that Developer Mode setup already installs.
-
-### 3. Try it
-
-Move the remote: the PC pointer follows. Press OK (click/tap) on the remote to
-left click. Hold it about half a second, or press **Green**, for a right click.
-Roll the wheel to scroll.
-
-| Input | Does |
-|---|---|
-| Pointer move | move the PC pointer |
-| OK / click | left click |
-| Hold OK ~0.55 s, or Green | right click |
-| Wheel | scroll |
-| Red | open Settings |
-| Back | close Settings (otherwise Back leaves the app to the TV) |
 
 ## Why this needs no root or extra hardware
 
