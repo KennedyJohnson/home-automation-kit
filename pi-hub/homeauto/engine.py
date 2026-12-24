@@ -262,15 +262,26 @@ class Engine:
 
     # ---- state (atomic, survives restarts)
     def _load(self):
-        try:
-            return json.load(open(STATE))
-        except Exception:
-            return {}
+        for path in (STATE, STATE + ".bak"):
+            try:
+                with open(path) as f:
+                    return json.load(f)
+            except FileNotFoundError:
+                continue
+            except Exception as e:
+                log.warning("state file %s unreadable (%s); %s", path, type(e).__name__,
+                            "trying the backup" if path == STATE else "starting empty")
+        return {}
 
     def _save(self, **kv):
         s = self._load()
         s.update(kv)
         s = {k: v for k, v in s.items() if v is not None}
+        try:
+            if os.path.exists(STATE):
+                shutil.copyfile(STATE, STATE + ".bak")
+        except OSError:
+            pass
         tmp = STATE + ".tmp"
         with open(tmp, "w") as f:
             json.dump(s, f)
